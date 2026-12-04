@@ -1,0 +1,722 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BlenderBatchRender.App.ViewModels"
+        xmlns:svc="using:BlenderBatchRender.Core.Services"
+        x:Class="BlenderBatchRender.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="blendQueue"
+        Icon="avares://blendQueue/Assets/app-icon.ico"
+        Width="1280"
+        Height="820"
+        MinWidth="960"
+        MinHeight="640"
+        Background="{StaticResource AppBgBrush}"
+        DragDrop.AllowDrop="True">
+
+  <Grid>
+    <!-- Preserved layout: Header / Banner / Workspace (Queue+Inspector | Terminal) / Footer -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+      <!-- 1. TOP HEADER BAR -->
+      <Border Grid.Row="0"
+              Background="{StaticResource SurfaceBgBrush}"
+              BorderBrush="{StaticResource BorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="18,10">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+
+          <!-- Minimalist Brand Wordmark -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" Margin="0,0,22,0">
+            <Image Source="avares://blendQueue/Assets/app-icon.png"
+                   Width="24" Height="24"
+                   VerticalAlignment="Center" />
+            <TextBlock Text="blendQueue"
+                       FontSize="15"
+                       FontWeight="SemiBold"
+                       LetterSpacing="-0.3"
+                       Foreground="{StaticResource PrimaryTextBrush}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <!-- Blender Executable Selector (Auto-detected + Custom Saved Versions) -->
+          <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" VerticalAlignment="Center" Margin="0,0,16,0">
+            <Ellipse Grid.Column="0"
+                     Width="7" Height="7"
+                     Fill="{Binding BlenderStatusBrush}"
+                     VerticalAlignment="Center"
+                     Margin="0,0,9,0"
+                     ToolTip.Tip="{Binding BlenderStatusTooltip}" />
+
+            <TextBox Grid.Column="1"
+                     Text="{Binding BlenderExecutablePath}"
+                     Watermark="Path to blender.exe"
+                     FontSize="12"
+                     VerticalContentAlignment="Center"
+                     Margin="0,0,6,0"
+                     IsEnabled="{Binding CanEditQueue}" />
+
+            <ComboBox Grid.Column="2"
+                      ItemsSource="{Binding DiscoveredInstallations}"
+                      SelectedItem="{Binding SelectedInstallation}"
+                      PlaceholderText="Select version"
+                      Width="168"
+                      FontSize="12"
+                      Margin="0,0,4,0"
+                      IsEnabled="{Binding CanEditQueue}"
+                      ToolTip.Tip="{Binding BlenderStatusTooltip}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="svc:BlenderInstallation">
+                  <TextBlock Text="{Binding VersionLabel}"
+                             TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding TooltipText}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <Button Grid.Column="3"
+                    Classes="subtle"
+                    Content="+ Add"
+                    Margin="0,0,2,0"
+                    Click="OnBrowseBlenderClick"
+                    IsEnabled="{Binding CanEditQueue}"
+                    ToolTip.Tip="Browse and add another Blender version to your list" />
+
+            <Button Grid.Column="4"
+                    Classes="ghost"
+                    Content="×"
+                    Padding="7,5"
+                    Margin="0,0,2,0"
+                    IsVisible="{Binding CanRemoveSelectedBlender}"
+                    Command="{Binding RemoveSelectedBlenderCommand}"
+                    ToolTip.Tip="Remove this custom Blender version from saved list" />
+
+            <Button Grid.Column="5"
+                    Classes="ghost"
+                    Content="Rescan"
+                    Command="{Binding RescanBlenderCommand}"
+                    IsEnabled="{Binding CanEditQueue}"
+                    ToolTip.Tip="Re-scan Program Files, Steam, and PATH for Blender" />
+          </Grid>
+
+          <!-- Queue File Actions -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <Button Classes="ghost" Content="Load" Click="OnLoadQueueClick" IsEnabled="{Binding CanEditQueue}" ToolTip.Tip="Load saved queue (.json)" />
+            <Button Classes="ghost" Content="Save" Click="OnSaveQueueClick" IsEnabled="{Binding HasJobs}" ToolTip.Tip="Save queue (.json)" />
+            <Button Classes="subtle" Content="Export .bat" Click="OnExportBatClick" IsEnabled="{Binding HasJobs}" Margin="4,0,0,0" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- 2. OPTIONAL STATUS / ERROR BANNER -->
+      <Border Grid.Row="1"
+              IsVisible="{Binding HasBannerMessage}"
+              Background="#251B13"
+              BorderBrush="#6E4116"
+              BorderThickness="0,0,0,1"
+              Padding="18,7">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding BannerMessage}"
+                     Foreground="#F5C18A"
+                     FontSize="12"
+                     VerticalAlignment="Center" />
+          <Button Grid.Column="1"
+                  Classes="ghost"
+                  Content="Dismiss"
+                  Padding="8,2"
+                  Click="OnDismissBannerClick" />
+        </Grid>
+      </Border>
+
+      <!-- 3. MAIN SPLIT WORKSPACE (Top: Queue + Inspector | Bottom: Terminal) -->
+      <Grid Grid.Row="2" RowDefinitions="*,8,180" Margin="14,12,14,10">
+
+        <!-- TOP HALF: Queue + Inspector -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,12,356">
+
+          <!-- LEFT: Render Queue -->
+          <Border Grid.Column="0"
+                  Background="{StaticResource SurfaceBgBrush}"
+                  BorderBrush="{StaticResource BorderSubtleBrush}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="14,12">
+            <Grid RowDefinitions="Auto,*">
+
+              <!-- Minimalist Queue Toolbar -->
+              <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Classes="section-title" Text="QUEUE" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding QueueCountLabel}"
+                             FontSize="11.5"
+                             Foreground="{StaticResource SubtleTextBrush}"
+                             VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                  <Button Classes="subtle" Content="+ Files" Click="OnAddFilesClick" IsEnabled="{Binding CanEditQueue}" />
+                  <Button Classes="ghost" Content="+ Folder" Click="OnAddFolderClick" IsEnabled="{Binding CanEditQueue}" />
+                  <Rectangle Width="1" Height="14" Fill="#26262C" Margin="5,0" VerticalAlignment="Center" />
+                  <Button Classes="ghost" Content="↑" Padding="7,5" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (Ctrl+Up)" />
+                  <Button Classes="ghost" Content="↓" Padding="7,5" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (Ctrl+Down)" />
+                  <Button Classes="ghost" Content="Duplicate" Command="{Binding DuplicateJobCommand}" />
+                  <Button Classes="ghost" Content="Remove" Command="{Binding RemoveSelectedCommand}" />
+                  <Rectangle Width="1" Height="14" Fill="#26262C" Margin="5,0" VerticalAlignment="Center" />
+                  <Button Classes="ghost" Content="Reset" Command="{Binding ResetStatusesCommand}" ToolTip.Tip="Reset all statuses to Queued" />
+                  <Button Classes="ghost" Content="Clear" Command="{Binding ClearAllCommand}" ToolTip.Tip="Clear all files from queue" />
+                </StackPanel>
+              </Grid>
+
+              <!-- Queue Body: Empty Drop Zone OR ListBox -->
+              <Grid Grid.Row="1">
+
+                <!-- Minimalist Empty Drop Zone -->
+                <Border IsVisible="{Binding IsQueueEmpty}"
+                        Background="#131316"
+                        BorderBrush="#25252B"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="28">
+                  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="380">
+                    <Border Width="44" Height="44" CornerRadius="22" Background="#1C1916" BorderBrush="#4A3018" BorderThickness="1" HorizontalAlignment="Center">
+                      <TextBlock Text="+" FontSize="22" FontWeight="Light" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
+                    </Border>
+                    <TextBlock Text="Drop .blend files here"
+                               FontSize="15.5"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource PrimaryTextBrush}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="Drag individual files or folders into the queue, set optional frame ranges, and render via terminal."
+                               FontSize="12"
+                               Foreground="{StaticResource MutedTextBrush}"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+                      <Button Classes="primary" Content="Add .blend Files" Click="OnAddFilesClick" />
+                      <Button Classes="subtle" Content="Add Folder" Padding="14,8" Click="OnAddFolderClick" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <!-- Populated Queue List -->
+                <ListBox Classes="queue-list"
+                         IsVisible="{Binding HasJobs}"
+                         ItemsSource="{Binding Jobs}"
+                         SelectedItem="{Binding SelectedJob}"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RenderJobViewModel">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto"
+                            Margin="10,9"
+                            Opacity="{Binding RowOpacity}">
+
+                        <!-- Enable Checkbox -->
+                        <CheckBox Grid.Column="0"
+                                  IsChecked="{Binding IsEnabled}"
+                                  VerticalAlignment="Center"
+                                  MinWidth="0"
+                                  Padding="0"
+                                  Margin="0,0,10,0" />
+
+                        <!-- Minimalist Monospace Queue Number -->
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding QueueNumberLabel}"
+                                   FontFamily="Cascadia Mono, Consolas, Menlo, Monospace"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource SubtleTextBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0" />
+
+                        <!-- File Info & Live Progress -->
+                        <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding FileName}"
+                                       FontSize="13"
+                                       FontWeight="Medium"
+                                       Foreground="{StaticResource PrimaryTextBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Border IsVisible="{Binding HasCustomBlenderVersion}"
+                                    Background="#251C14"
+                                    BorderBrush="#52351A"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,1"
+                                    VerticalAlignment="Center">
+                              <TextBlock Text="{Binding BlenderOverrideLabel}"
+                                         FontSize="10.5"
+                                         Foreground="#F0A356" />
+                            </Border>
+                            <TextBlock Text="{Binding ElapsedText}"
+                                       IsVisible="{Binding HasElapsedText}"
+                                       FontSize="11"
+                                       FontFamily="Cascadia Mono, Consolas, Menlo, Monospace"
+                                       Foreground="{StaticResource MutedTextBrush}"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
+
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding SettingsSummary}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource MutedTextBrush}" />
+                            <TextBlock Text="·"
+                                       FontSize="11.5"
+                                       Foreground="#3C3E46" />
+                            <TextBlock Text="{Binding DirectoryPath}"
+                                       FontSize="11"
+                                       Foreground="{StaticResource SubtleTextBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+
+                          <TextBlock Text="{Binding StatusDetail}"
+                                     IsVisible="{Binding HasStatusDetail}"
+                                     FontSize="11"
+                                     Foreground="#EFA254"
+                                     TextTrimming="CharacterEllipsis" />
+
+                          <ProgressBar IsVisible="{Binding ShowProgressBar}"
+                                       Minimum="0"
+                                       Maximum="100"
+                                       Value="{Binding ProgressPercent}"
+                                       IsIndeterminate="{Binding IsProgressIndeterminate}"
+                                       Height="2.5"
+                                       Margin="0,4,0,0"
+                                       Foreground="{StaticResource AccentBrush}"
+                                       Background="#26262C" />
+                        </StackPanel>
+
+                        <!-- Understated Status Dot + Text -->
+                        <StackPanel Grid.Column="3"
+                                    Orientation="Horizontal"
+                                    Spacing="6"
+                                    VerticalAlignment="Center"
+                                    MinWidth="68"
+                                    HorizontalAlignment="Right">
+                          <Ellipse Width="6" Height="6"
+                                   Fill="{Binding StatusDotBrush}"
+                                   VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding StatusLabel}"
+                                     FontSize="11.5"
+                                     Foreground="{Binding StatusTextBrush}"
+                                     VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+            </Grid>
+          </Border>
+
+          <!-- RIGHT: Selected Job Settings Inspector -->
+          <Border Grid.Column="2"
+                  Background="{StaticResource SurfaceBgBrush}"
+                  BorderBrush="{StaticResource BorderSubtleBrush}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="14,12">
+            <Grid RowDefinitions="Auto,*">
+
+              <!-- Inspector Header -->
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="section-title" Text="SETTINGS" />
+                  <TextBlock Text="{Binding SelectedJob.FileName, FallbackValue='No file selected'}"
+                             FontSize="13"
+                             FontWeight="Medium"
+                             Foreground="{StaticResource PrimaryTextBrush}"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Classes="ghost"
+                        Content="Apply to All"
+                        Command="{Binding ApplySelectedToAllCommand}"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="Copy these settings to every .blend file in the queue" />
+              </Grid>
+
+              <!-- Inspector Body -->
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <Grid>
+                  <!-- Empty Placeholder -->
+                  <TextBlock IsVisible="{Binding !HasSelectedJob}"
+                             Text="Select a .blend file in the queue to configure frame range, Blender version, output path, engine, or GPU device."
+                             FontSize="12"
+                             Foreground="{StaticResource SubtleTextBrush}"
+                             TextWrapping="Wrap"
+                             Margin="0,6" />
+
+                  <!-- Per-Job Minimalist Form -->
+                  <StackPanel IsVisible="{Binding HasSelectedJob}"
+                              IsEnabled="{Binding CanEditQueue}"
+                              Spacing="7"
+                              Margin="0,0,2,2">
+
+                    <!-- Frame Range & Mode Section -->
+                    <StackPanel Spacing="5">
+                      <TextBlock Classes="field-label" Text="Frames" Margin="0" />
+
+                      <!-- 3-Way Minimalist Segmented Mode Control -->
+                      <Border Background="{StaticResource InputBgBrush}"
+                              BorderBrush="{StaticResource BorderSubtleBrush}"
+                              BorderThickness="1"
+                              CornerRadius="6"
+                              Padding="2">
+                        <Grid ColumnDefinitions="*,*,*">
+                          <RadioButton Grid.Column="0"
+                                       Classes="segment"
+                                       GroupName="RenderModeGroup"
+                                       Content="Full (.blend)"
+                                       IsChecked="{Binding SelectedJob.IsFullAnimationMode}" />
+                          <RadioButton Grid.Column="1"
+                                       Classes="segment"
+                                       GroupName="RenderModeGroup"
+                                       Content="Frame Range"
+                                       IsChecked="{Binding SelectedJob.IsFrameRangeMode}" />
+                          <RadioButton Grid.Column="2"
+                                       Classes="segment"
+                                       GroupName="RenderModeGroup"
+                                       Content="Custom (-f)"
+                                       IsChecked="{Binding SelectedJob.IsCustomFrameMode}" />
+                        </Grid>
+                      </Border>
+
+                      <!-- Always-ready Start / End / Step inputs when in Full or Frame Range mode -->
+                      <Grid IsVisible="{Binding !SelectedJob.IsCustomFrameMode}"
+                            ColumnDefinitions="*,6,*,6,58">
+                        <StackPanel Grid.Column="0">
+                          <TextBlock Classes="field-label" Text="Start (-s)" />
+                          <TextBox Text="{Binding SelectedJob.StartFrameText}"
+                                   Watermark=".blend"
+                                   FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                          <TextBlock Classes="field-label" Text="End (-e)" />
+                          <TextBox Text="{Binding SelectedJob.EndFrameText}"
+                                   Watermark=".blend"
+                                   FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                          <TextBlock Classes="field-label" Text="Step" />
+                          <TextBox Text="{Binding SelectedJob.FrameStepText}"
+                                   Watermark="1"
+                                   FontSize="12"
+                                   IsEnabled="{Binding SelectedJob.IsFrameRangeMode}" />
+                        </StackPanel>
+                      </Grid>
+
+                      <!-- Custom Frame Spec input when Custom (-f) is selected -->
+                      <StackPanel IsVisible="{Binding SelectedJob.IsCustomFrameMode}">
+                        <TextBlock Classes="field-label" Text="Frame(s) — e.g. 1, 10, 25 or 1..15" />
+                        <TextBox Text="{Binding SelectedJob.FrameSpec}"
+                                 Watermark="1"
+                                 FontSize="12" />
+                      </StackPanel>
+
+                      <TextBlock Text="{Binding SelectedJob.FrameRangeHint}"
+                                 IsVisible="{Binding !SelectedJob.IsCustomFrameMode}"
+                                 FontSize="10.5"
+                                 Foreground="{StaticResource SubtleTextBrush}" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="#202026" />
+
+                    <!-- Per-File Blender Version Override -->
+                    <StackPanel>
+                      <TextBlock Classes="field-label" Text="Blender Version (for this file)" />
+                      <Grid ColumnDefinitions="*,5,Auto">
+                        <ComboBox Grid.Column="0"
+                                  ItemsSource="{Binding JobBlenderOptions}"
+                                  SelectedItem="{Binding SelectedJobBlenderOption}"
+                                  HorizontalAlignment="Stretch"
+                                  FontSize="12" />
+                        <Button Grid.Column="2"
+                                Classes="subtle"
+                                Content="..."
+                                Padding="9,4"
+                                Click="OnBrowseJobBlenderClick"
+                                ToolTip.Tip="Browse and assign a specific blender.exe for this .blend file" />
+                      </Grid>
+                    </StackPanel>
+
+                    <!-- Output Path Override -->
+                    <StackPanel>
+                      <TextBlock Classes="field-label" Text="Output Path (-o)" />
+                      <Grid ColumnDefinitions="*,5,Auto">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding SelectedJob.OutputPath}"
+                                 Watermark="Use .blend setting"
+                                 FontSize="12" />
+                        <Button Grid.Column="2"
+                                Classes="subtle"
+                                Content="..."
+                                Padding="9,4"
+                                Click="OnBrowseOutputFolderClick"
+                                ToolTip.Tip="Pick output directory" />
+                      </Grid>
+                    </StackPanel>
+
+                    <!-- Format + Engine -->
+                    <Grid ColumnDefinitions="*,8,*">
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Classes="field-label" Text="Format (-F)" />
+                        <ComboBox ItemsSource="{Binding OutputFormatOptions}"
+                                  SelectedItem="{Binding SelectedOutputFormatOption}"
+                                  HorizontalAlignment="Stretch"
+                                  FontSize="12" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Classes="field-label" Text="Engine (-E)" />
+                        <ComboBox ItemsSource="{Binding RenderEngineOptions}"
+                                  SelectedItem="{Binding SelectedRenderEngineOption}"
+                                  HorizontalAlignment="Stretch"
+                                  FontSize="12" />
+                      </StackPanel>
+                    </Grid>
+
+                    <!-- Cycles Device + Scene -->
+                    <Grid ColumnDefinitions="*,8,*">
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Classes="field-label" Text="Cycles Device" />
+                        <ComboBox ItemsSource="{Binding CyclesDeviceOptions}"
+                                  SelectedItem="{Binding SelectedCyclesDeviceOption}"
+                                  HorizontalAlignment="Stretch"
+                                  FontSize="12" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Classes="field-label" Text="Scene (-S)" />
+                        <TextBox Text="{Binding SelectedJob.SceneName}"
+                                 Watermark="Active scene"
+                                 FontSize="12" />
+                      </StackPanel>
+                    </Grid>
+
+                    <!-- Extra CLI Flags -->
+                    <StackPanel>
+                      <TextBlock Classes="field-label" Text="Extra CLI Flags" />
+                      <TextBox Text="{Binding SelectedJob.ExtraArgs}"
+                               Watermark="e.g. -t 8"
+                               FontSize="12" />
+                    </StackPanel>
+
+                    <!-- Command Preview -->
+                    <StackPanel>
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,3">
+                        <TextBlock Classes="field-label" Text="Command" VerticalAlignment="Center" Margin="0" />
+                        <Button Grid.Column="1"
+                                Classes="ghost"
+                                Content="Copy"
+                                Padding="6,2"
+                                FontSize="11"
+                                Click="OnCopyCommandClick" />
+                      </Grid>
+                      <Border Background="{StaticResource TerminalBgBrush}"
+                              BorderBrush="#222228"
+                              BorderThickness="1"
+                              CornerRadius="5"
+                              Padding="8,6">
+                        <SelectableTextBlock Text="{Binding SelectedCommandPreview}"
+                                             FontFamily="Cascadia Mono, Consolas, Menlo, Monospace"
+                                             FontSize="10.5"
+                                             Foreground="#A8ADB8"
+                                             TextWrapping="Wrap" />
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
+                </Grid>
+              </ScrollViewer>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- HORIZONTAL RESIZE SPLITTER -->
+        <GridSplitter Grid.Row="1"
+                      ResizeDirection="Rows"
+                      Background="Transparent"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch" />
+
+        <!-- BOTTOM HALF: Live Terminal & .bat Preview -->
+        <Border Grid.Row="2"
+                Background="{StaticResource SurfaceBgBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8,12,10">
+          <Grid RowDefinitions="Auto,*">
+
+            <!-- Terminal Header Controls -->
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="section-title" Text="TERMINAL" VerticalAlignment="Center" Margin="2,0,4,0" />
+                <TabStrip SelectedIndex="{Binding SelectedBottomTabIndex}" Padding="0">
+                  <TabStripItem Content="Output" FontSize="12" FontWeight="Medium" MinHeight="26" Padding="8,3" />
+                  <TabStripItem Content="Batch Script (.bat)" FontSize="12" FontWeight="Medium" MinHeight="26" Padding="8,3" />
+                </TabStrip>
+              </StackPanel>
+
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <CheckBox Content="Auto-scroll"
+                          IsChecked="{Binding AutoScrollTerminal}"
+                          FontSize="11.5"
+                          Foreground="{StaticResource MutedTextBrush}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,4,0" />
+                <Button Classes="ghost" Content="Copy" Padding="8,3" Click="OnCopyTerminalOrBatClick" />
+                <Button Classes="ghost" Content="Clear" Padding="8,3" Command="{Binding ClearTerminalCommand}" />
+              </StackPanel>
+            </Grid>
+
+            <!-- Tab 0: Live Terminal Output -->
+            <Border Grid.Row="1"
+                    IsVisible="{Binding IsLiveTerminalTab}"
+                    Background="{StaticResource TerminalBgBrush}"
+                    BorderBrush="#1F2026"
+                    BorderThickness="1"
+                    CornerRadius="6">
+              <TextBox x:Name="TerminalTextBox"
+                       Text="{Binding TerminalOutput}"
+                       IsReadOnly="True"
+                       AcceptsReturn="True"
+                       TextWrapping="NoWrap"
+                       Background="Transparent"
+                       BorderThickness="0"
+                       Foreground="#BFC3CC"
+                       FontFamily="Cascadia Mono, Consolas, Menlo, Monospace"
+                       FontSize="11.5"
+                       Padding="10,8"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+            </Border>
+
+            <!-- Tab 1: Generated .bat Script Preview -->
+            <Border Grid.Row="1"
+                    IsVisible="{Binding IsBatchScriptTab}"
+                    Background="{StaticResource TerminalBgBrush}"
+                    BorderBrush="#1F2026"
+                    BorderThickness="1"
+                    CornerRadius="6">
+              <TextBox Text="{Binding BatchScriptPreview}"
+                       IsReadOnly="True"
+                       AcceptsReturn="True"
+                       TextWrapping="NoWrap"
+                       Background="Transparent"
+                       BorderThickness="0"
+                       Foreground="#BFC3CC"
+                       FontFamily="Cascadia Mono, Consolas, Menlo, Monospace"
+                       FontSize="11.5"
+                       Padding="10,8"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+            </Border>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- 4. BOTTOM ACTION FOOTER BAR -->
+      <Border Grid.Row="3"
+              Background="{StaticResource SurfaceBgBrush}"
+              BorderBrush="{StaticResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="18,12">
+        <Grid ColumnDefinitions="Auto,18,*,18,Auto">
+
+          <!-- Execution Mode & Post-Render Settings -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="Mode" FontSize="11.5" Foreground="{StaticResource SubtleTextBrush}" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding ExecutionModeLabels}"
+                        SelectedIndex="{Binding SelectedExecutionModeIndex}"
+                        Width="184"
+                        FontSize="12"
+                        IsEnabled="{Binding CanEditQueue}" />
+            </StackPanel>
+
+            <CheckBox Content="Keep CMD open"
+                      IsChecked="{Binding KeepExternalCmdOpen}"
+                      IsVisible="{Binding IsExternalCmdMode}"
+                      FontSize="11.5"
+                      Foreground="{StaticResource MutedTextBrush}"
+                      IsEnabled="{Binding CanEditQueue}" />
+
+            <CheckBox Content="Continue on error"
+                      IsChecked="{Binding ContinueOnError}"
+                      FontSize="11.5"
+                      Foreground="{StaticResource MutedTextBrush}"
+                      IsEnabled="{Binding CanEditQueue}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="After" FontSize="11.5" Foreground="{StaticResource SubtleTextBrush}" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding PostRenderActionLabels}"
+                        SelectedIndex="{Binding SelectedPostRenderActionIndex}"
+                        Width="142"
+                        FontSize="12"
+                        IsEnabled="{Binding CanEditQueue}" />
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Overall Queue Progress -->
+          <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="5">
+            <TextBlock Text="{Binding OverallStatusText}"
+                       FontSize="11.5"
+                       Foreground="{StaticResource MutedTextBrush}"
+                       TextTrimming="CharacterEllipsis" />
+            <ProgressBar Minimum="0"
+                         Maximum="100"
+                         Value="{Binding OverallProgressPercent}"
+                         Height="3"
+                         Foreground="{StaticResource AccentBrush}"
+                         Background="#24242A" />
+          </StackPanel>
+
+          <!-- Big Hero RENDER!!! & Stop Controls -->
+          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="ghost"
+                    Content="Skip"
+                    Padding="10,10"
+                    IsVisible="{Binding IsRendering}"
+                    Command="{Binding SkipCurrentJobCommand}" />
+            <Button Classes="subtle"
+                    Content="{Binding PauseAfterCurrentLabel}"
+                    Padding="12,10"
+                    IsVisible="{Binding IsRendering}"
+                    Command="{Binding TogglePauseAfterCurrentCommand}" />
+            <Button Classes="danger"
+                    Content="Stop"
+                    Padding="16,10"
+                    IsVisible="{Binding IsRendering}"
+                    Command="{Binding StopQueueCommand}" />
+            <Button Classes="render-hero"
+                    Content="{Binding RenderButtonText}"
+                    Command="{Binding StartRenderCommand}"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- FULL-WINDOW DRAG & DROP OVERLAY -->
+    <Border IsVisible="{Binding IsDragOver}"
+            Background="#DD111113"
+            IsHitTestVisible="False"
+            Padding="32">
+      <Border BorderBrush="{StaticResource AccentBrush}"
+              BorderThickness="2"
+              CornerRadius="12"
+              Background="#1AE87D0D">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+          <TextBlock Text="Drop .blend files or folders"
+                     FontSize="22"
+                     FontWeight="SemiBold"
+                     Foreground="#FFFFFF"
+                     HorizontalAlignment="Center" />
+          <TextBlock Text="Release to add to blendQueue"
+                     FontSize="13"
+                     Foreground="#B8BCC6"
+                     HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
+</Window>

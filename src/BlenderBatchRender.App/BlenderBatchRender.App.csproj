@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>blendQueue</AssemblyName>
+    <RootNamespace>BlenderBatchRender.App</RootNamespace>
+    <ApplicationIcon>Assets\app-icon.ico</ApplicationIcon>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <Version>1.0.0</Version>
+    <Product>blendQueue</Product>
+    <Description>Minimalist drag-and-drop Windows render queue for Blender via terminal</Description>
+
+    <!-- Size & trim optimizations for Release builds -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DebuggerSupport Condition="'$(Configuration)' == 'Release'">false</DebuggerSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
+    <EventSourceSupport Condition="'$(Configuration)' == 'Release'">false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport Condition="'$(Configuration)' == 'Release'">false</MetadataUpdaterSupport>
+    <UseSystemResourceKeys Condition="'$(Configuration)' == 'Release'">true</UseSystemResourceKeys>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <DefineConstants>$(DefineConstants);WINDOWS_ONLY</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.8" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.8" />
+    <!-- On Windows builds, reference ONLY Win32 + Skia instead of Avalonia.Desktop (omits X11/macOS/DBus) -->
+    <PackageReference Include="Avalonia.Win32" Version="11.2.8" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
+    <PackageReference Include="Avalonia.Skia" Version="11.2.8" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.8" Condition="'$(RuntimeIdentifier)' != 'win-x64'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BlenderBatchRender.Core\BlenderBatchRender.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Strip debugger-only native DLLs from Release single-file bundles (never needed at runtime) -->
+  <Target Name="StripUnusedDebuggerNativeFiles"
+          AfterTargets="ComputeFilesToPublish"
+          Condition="'$(Configuration)' == 'Release' and '$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Filename)%(Extension)' == 'mscordbi.dll'
+                                     or '%(Filename)%(Extension)' == 'mscordaccore.dll'
+                                     or $([System.String]::Copy('%(Filename)').StartsWith('mscordaccore_'))
+                                     or '%(Filename)%(Extension)' == 'Microsoft.DiaSymReader.Native.amd64.dll'
+                                     or '%(Filename)%(Extension)' == 'createdump.exe'
+                                     or '%(Filename)%(Extension)' == 'libmscordbi.so'
+                                     or '%(Filename)%(Extension)' == 'libmscordaccore.so'
+                                     or '%(Filename)%(Extension)' == 'createdump'" />
+    </ItemGroup>
+  </Target>
+</Project>

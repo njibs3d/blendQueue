@@ -1,0 +1,30 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BlenderBatchRender.Core", "src\BlenderBatchRender.Core\BlenderBatchRender.Core.csproj", "{A4B1A5C2-31D8-4E6A-9E3A-1D2F8E9B7C01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BlenderBatchRender.App", "src\BlenderBatchRender.App\BlenderBatchRender.App.csproj", "{B5C2B6D3-42E9-5F7B-AF4B-2E3A9F0C8D02}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BlenderBatchRender.Tests", "tests\BlenderBatchRender.Tests\BlenderBatchRender.Tests.csproj", "{C6D3C7E4-53FA-608C-B05C-3F4B0A1D9E03}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A4B1A5C2-31D8-4E6A-9E3A-1D2F8E9B7C01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A4B1A5C2-31D8-4E6A-9E3A-1D2F8E9B7C01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A4B1A5C2-31D8-4E6A-9E3A-1D2F8E9B7C01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A4B1A5C2-31D8-4E6A-9E3A-1D2F8E9B7C01}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B5C2B6D3-42E9-5F7B-AF4B-2E3A9F0C8D02}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B5C2B6D3-42E9-5F7B-AF4B-2E3A9F0C8D02}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B5C2B6D3-42E9-5F7B-AF4B-2E3A9F0C8D02}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B5C2B6D3-42E9-5F7B-AF4B-2E3A9F0C8D02}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C6D3C7E4-53FA-608C-B05C-3F4B0A1D9E03}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C6D3C7E4-53FA-608C-B05C-3F4B0A1D9E03}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C6D3C7E4-53FA-608C-B05C-3F4B0A1D9E03}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C6D3C7E4-53FA-608C-B05C-3F4B0A1D9E03}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

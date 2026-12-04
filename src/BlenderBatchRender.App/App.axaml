@@ -1,0 +1,231 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="BlenderBatchRender.App.App"
+             RequestedThemeVariant="Dark">
+
+  <Application.Resources>
+    <!-- Minimalist dark studio palette -->
+    <Color x:Key="AppBgColor">#111113</Color>
+    <Color x:Key="SurfaceBgColor">#161619</Color>
+    <Color x:Key="ElevatedBgColor">#1C1C20</Color>
+    <Color x:Key="InputBgColor">#121215</Color>
+    <Color x:Key="BorderHairlineColor">#25252A</Color>
+    <Color x:Key="TerminalBgColor">#0D0E10</Color>
+
+    <Color x:Key="AccentColor">#E87D0D</Color>
+    <Color x:Key="AccentHoverColor">#F38D24</Color>
+    <Color x:Key="AccentPressedColor">#C96A08</Color>
+
+    <SolidColorBrush x:Key="AppBgBrush" Color="{StaticResource AppBgColor}" />
+    <SolidColorBrush x:Key="SurfaceBgBrush" Color="{StaticResource SurfaceBgColor}" />
+    <SolidColorBrush x:Key="ElevatedBgBrush" Color="{StaticResource ElevatedBgColor}" />
+    <SolidColorBrush x:Key="InputBgBrush" Color="{StaticResource InputBgColor}" />
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderHairlineColor}" />
+    <SolidColorBrush x:Key="TerminalBgBrush" Color="{StaticResource TerminalBgColor}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#ECECEF" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#8A8D96" />
+    <SolidColorBrush x:Key="SubtleTextBrush" Color="#5B5E68" />
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+
+    <!-- Flat minimalist inputs -->
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="{StaticResource InputBgBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="9,5" />
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="{StaticResource InputBgBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="Background" Value="{StaticResource InputBgBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+
+    <!-- Primary CTA button -->
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Padding" Value="18,8" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#F38D24" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C96A08" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2D251E" />
+      <Setter Property="Foreground" Value="#6F6962" />
+    </Style>
+
+    <!-- Big Hero RENDER!!! CTA button -->
+    <Style Selector="Button.render-hero">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="Padding" Value="30,11" />
+      <Setter Property="MinWidth" Value="230" />
+      <Setter Property="MinHeight" Value="46" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.render-hero:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#F59026" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.render-hero:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C96A08" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.render-hero:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2D251E" />
+      <Setter Property="Foreground" Value="#6F6962" />
+    </Style>
+
+    <!-- Danger Stop button -->
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="#A82D2D" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C43838" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+
+    <!-- Minimalist ghost toolbar buttons (clean & borderless at rest) -->
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#B4B7C0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#222228" />
+      <Setter Property="Foreground" Value="#F2F2F5" />
+    </Style>
+    <Style Selector="Button.ghost:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2A2A32" />
+    </Style>
+    <Style Selector="Button.ghost:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="#3E4048" />
+    </Style>
+
+    <!-- Subtle outlined secondary button -->
+    <Style Selector="Button.subtle">
+      <Setter Property="Background" Value="#1C1C20" />
+      <Setter Property="Foreground" Value="#D4D6DC" />
+      <Setter Property="BorderBrush" Value="#2B2B32" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="10,5" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.subtle:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#24242A" />
+      <Setter Property="BorderBrush" Value="#3A3A44" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.subtle:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="#17171A" />
+      <Setter Property="BorderBrush" Value="#222227" />
+      <Setter Property="Foreground" Value="#4D5059" />
+    </Style>
+
+    <!-- Segmented mode selector pills -->
+    <Style Selector="RadioButton.segment">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#8A8D96" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="PART_Border"
+                  Background="{TemplateBinding Background}"
+                  CornerRadius="{TemplateBinding CornerRadius}"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.segment:pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="#222228" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked /template/ Border#PART_Border">
+      <Setter Property="Background" Value="#2B2B33" />
+    </Style>
+
+    <!-- Section & field labels -->
+    <Style Selector="TextBlock.section-title">
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#6F727C" />
+      <Setter Property="LetterSpacing" Value="1.1" />
+    </Style>
+
+    <Style Selector="TextBlock.field-label">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="#8A8D96" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+
+    <!-- Minimalist queue list rows -->
+    <Style Selector="ListBox.queue-list ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="ListBox.queue-list ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1C1C21" />
+    </Style>
+    <Style Selector="ListBox.queue-list ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#202026" />
+      <Setter Property="BorderBrush" Value="#34343E" />
+    </Style>
+  </Application.Styles>
+</Application>
