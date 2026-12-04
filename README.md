@@ -2,6 +2,8 @@
 
 A minimalist Windows desktop app for drag-and-drop batch & queue rendering of `.blend` files through Blender's command-line renderer — no manual `cmd.exe` setup required.
 
+DISCLAIMER  : This program is fully vibecoded 
+
 ## Download (Windows)
 
 Grab the standalone single-file **`blendQueue.exe`** (`~18 MB`, no `.NET` install required) from the [Latest Release](https://github.com/awtiszm/blendQueue/releases/latest).
