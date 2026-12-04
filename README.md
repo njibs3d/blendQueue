@@ -4,9 +4,17 @@ A minimalist Windows desktop app for drag-and-drop batch & queue rendering of `.
 
 DISCLAIMER  : This program is fully vibecoded 
 
+![blendQueue render queue with frame range and per-file Blender version controls](docs/screenshots/render-queue.png)
+
 ## Download (Windows)
 
-Grab the standalone single-file **`blendQueue.exe`** (`~18 MB`, no `.NET` install required) from the [Latest Release](https://github.com/awtiszm/blendQueue/releases/latest).
+Grab the standalone single-file **`blendQueue.exe`** (`17.8 MB`, no `.NET` install required) from the [Latest Release](https://github.com/awtiszm/blendQueue/releases/latest).
+
+## Drag & Drop Workflow
+
+Drop individual `.blend` files or entire folders anywhere onto the window (or directly onto `blendQueue.exe`), optionally adjust frame ranges or assign a specific Blender version per file, and press **`▶ RENDER!!!`**.
+
+![blendQueue drag and drop welcome screen](docs/screenshots/drop-zone.png)
 
 ## Features
 
