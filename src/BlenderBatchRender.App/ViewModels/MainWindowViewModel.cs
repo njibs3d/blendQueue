@@ -46,6 +46,9 @@ public sealed class MainWindowViewModel : ViewModelBase
     public IReadOnlyList<OptionItem> OutputFormatOptions { get; } =
         BlenderCommandBuilder.OutputFormats.Select(x => new OptionItem(x.Value, x.Label)).ToList();
 
+    public IReadOnlyList<OptionItem> ResolutionPresetOptions { get; } =
+        BlenderCommandBuilder.ResolutionPresets.Select(x => new OptionItem(x.Key, x.Label)).ToList();
+
     public IReadOnlyList<OptionItem> RenderEngineOptions { get; } =
         BlenderCommandBuilder.RenderEngines.Select(x => new OptionItem(x.Value, x.Label)).ToList();
 
@@ -190,6 +193,7 @@ public sealed class MainWindowViewModel : ViewModelBase
                 OnPropertyChanged(nameof(HasSelectedJob));
                 OnPropertyChanged(nameof(SelectedJobBlenderOption));
                 OnPropertyChanged(nameof(SelectedOutputFormatOption));
+                OnPropertyChanged(nameof(SelectedResolutionPresetOption));
                 OnPropertyChanged(nameof(SelectedRenderEngineOption));
                 OnPropertyChanged(nameof(SelectedCyclesDeviceOption));
                 RefreshPreviews();
@@ -241,6 +245,40 @@ public sealed class MainWindowViewModel : ViewModelBase
                 SelectedJob.OutputFormat = value.Value;
                 OnPropertyChanged();
             }
+        }
+    }
+
+    public OptionItem? SelectedResolutionPresetOption
+    {
+        get
+        {
+            if (SelectedJob is null)
+                return ResolutionPresetOptions[0];
+
+            var w = SelectedJob.Model.ResolutionX;
+            var h = SelectedJob.Model.ResolutionY;
+            if (!w.HasValue && !h.HasValue)
+                return ResolutionPresetOptions[0];
+
+            var match = BlenderCommandBuilder.ResolutionPresets.FirstOrDefault(p => p.W == w && p.H == h);
+            if (!string.IsNullOrEmpty(match.Key))
+                return ResolutionPresetOptions.FirstOrDefault(o => o.Value == match.Key) ?? ResolutionPresetOptions[^1];
+
+            return ResolutionPresetOptions[^1]; // Custom
+        }
+        set
+        {
+            if (SelectedJob is null || value is null) return;
+            var preset = BlenderCommandBuilder.ResolutionPresets.FirstOrDefault(p => p.Key == value.Value);
+            if (preset.Key == "blend")
+            {
+                SelectedJob.ApplyResolutionPreset(null, null);
+            }
+            else if (preset.W.HasValue && preset.H.HasValue)
+            {
+                SelectedJob.ApplyResolutionPreset(preset.W, preset.H);
+            }
+            OnPropertyChanged();
         }
     }
 
@@ -1145,6 +1183,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(EnabledJobCount));
         OnPropertyChanged(nameof(QueueCountLabel));
+        OnPropertyChanged(nameof(SelectedResolutionPresetOption));
         RefreshPreviews();
         StartRenderCommand.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(RenderButtonText));

@@ -439,65 +439,171 @@
                       </Grid>
                     </StackPanel>
 
-                    <!-- Output Path Override -->
-                    <StackPanel>
-                      <TextBlock Classes="field-label" Text="Output Path (-o)" />
-                      <Grid ColumnDefinitions="*,5,Auto">
-                        <TextBox Grid.Column="0"
-                                 Text="{Binding SelectedJob.OutputPath}"
-                                 Watermark="Use .blend setting"
-                                 FontSize="12" />
-                        <Button Grid.Column="2"
-                                Classes="subtle"
-                                Content="..."
-                                Padding="9,4"
-                                Click="OnBrowseOutputFolderClick"
-                                ToolTip.Tip="Pick output directory" />
-                      </Grid>
-                    </StackPanel>
+                    <!-- Render Output Override Section -->
+                    <Border Background="#131316"
+                            BorderBrush="#24242A"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="9,8">
+                      <StackPanel Spacing="7">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <CheckBox Content="Override Render Output"
+                                    IsChecked="{Binding SelectedJob.OverrideOutput}"
+                                    FontSize="12"
+                                    FontWeight="Medium"
+                                    Foreground="{StaticResource PrimaryTextBrush}"
+                                    MinHeight="0"
+                                    Padding="6,0,0,0" />
+                          <TextBlock Grid.Column="1"
+                                     IsVisible="{Binding !SelectedJob.OverrideOutput}"
+                                     Text=".blend default"
+                                     FontSize="10.5"
+                                     Foreground="{StaticResource SubtleTextBrush}"
+                                     VerticalAlignment="Center" />
+                        </Grid>
 
-                    <!-- Format + Engine -->
+                        <StackPanel IsVisible="{Binding SelectedJob.OverrideOutput}" Spacing="7">
+                          <!-- Output Folder -->
+                          <StackPanel>
+                            <TextBlock Classes="field-label" Text="Output Folder (-o)" />
+                            <Grid ColumnDefinitions="*,5,Auto">
+                              <TextBox Grid.Column="0"
+                                       Text="{Binding SelectedJob.OutputPath}"
+                                       Watermark="Blank = use .blend folder"
+                                       FontSize="11.5" />
+                              <Button Grid.Column="2"
+                                      Classes="subtle"
+                                      Content="..."
+                                      Padding="9,4"
+                                      Click="OnBrowseOutputFolderClick"
+                                      ToolTip.Tip="Pick output directory" />
+                            </Grid>
+                          </StackPanel>
+
+                          <!-- Filename Pattern + Subfolder Toggle -->
+                          <Grid ColumnDefinitions="*,8,Auto">
+                            <StackPanel Grid.Column="0">
+                              <TextBlock Classes="field-label" Text="Filename ({name} = .blend name)" />
+                              <TextBox Text="{Binding SelectedJob.OutputFileNamePattern}"
+                                       Watermark="{}{name}_####"
+                                       FontSize="11.5" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="2"
+                                      Content="Subfolder"
+                                      IsChecked="{Binding SelectedJob.CreateSubfolderPerFile}"
+                                      FontSize="11"
+                                      Foreground="{StaticResource MutedTextBrush}"
+                                      VerticalAlignment="Bottom"
+                                      Margin="0,0,0,4"
+                                      ToolTip.Tip="Put each .blend file's renders in its own subfolder" />
+                          </Grid>
+
+                          <!-- Live Resolved Output Path Preview -->
+                          <TextBlock Text="{Binding SelectedJob.ResolvedOutputPreview}"
+                                     IsVisible="{Binding SelectedJob.HasResolvedOutputPreview}"
+                                     FontFamily="Cascadia Mono, Consolas, Menlo, Monospace"
+                                     FontSize="10"
+                                     Foreground="#8A8D96"
+                                     TextTrimming="CharacterEllipsis" />
+
+                          <!-- Format + Resolution Preset -->
+                          <Grid ColumnDefinitions="*,6,*">
+                            <StackPanel Grid.Column="0">
+                              <TextBlock Classes="field-label" Text="Format (-F)" />
+                              <ComboBox ItemsSource="{Binding OutputFormatOptions}"
+                                        SelectedItem="{Binding SelectedOutputFormatOption}"
+                                        HorizontalAlignment="Stretch"
+                                        FontSize="11.5" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                              <TextBlock Classes="field-label" Text="Resolution" />
+                              <ComboBox ItemsSource="{Binding ResolutionPresetOptions}"
+                                        SelectedItem="{Binding SelectedResolutionPresetOption}"
+                                        HorizontalAlignment="Stretch"
+                                        FontSize="11.5" />
+                            </StackPanel>
+                          </Grid>
+
+                          <!-- W / H / Scale % / Samples -->
+                          <Grid ColumnDefinitions="*,5,*,5,52,5,62">
+                            <StackPanel Grid.Column="0">
+                              <TextBlock Classes="field-label" Text="Width" />
+                              <TextBox Text="{Binding SelectedJob.ResolutionXText}"
+                                       Watermark=".blend"
+                                       FontSize="11.5" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                              <TextBlock Classes="field-label" Text="Height" />
+                              <TextBox Text="{Binding SelectedJob.ResolutionYText}"
+                                       Watermark=".blend"
+                                       FontSize="11.5" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                              <TextBlock Classes="field-label" Text="Scale %" />
+                              <TextBox Text="{Binding SelectedJob.ResolutionPercentText}"
+                                       Watermark="100"
+                                       FontSize="11.5" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="6">
+                              <TextBlock Classes="field-label" Text="Samples" />
+                              <TextBox Text="{Binding SelectedJob.SamplesOverrideText}"
+                                       Watermark=".blend"
+                                       FontSize="11.5" />
+                            </StackPanel>
+                          </Grid>
+
+                          <!-- Skip Existing & Transparent Film -->
+                          <StackPanel Orientation="Horizontal" Spacing="14">
+                            <CheckBox Content="Skip existing frames"
+                                      IsChecked="{Binding SelectedJob.SkipExistingFrames}"
+                                      FontSize="11"
+                                      Foreground="{StaticResource MutedTextBrush}"
+                                      MinHeight="0"
+                                      ToolTip.Tip="Do not overwrite frames that already exist on disk" />
+                            <CheckBox Content="Transparent"
+                                      IsChecked="{Binding SelectedJob.TransparentBackground}"
+                                      FontSize="11"
+                                      Foreground="{StaticResource MutedTextBrush}"
+                                      MinHeight="0"
+                                      ToolTip.Tip="Enable transparent film background" />
+                          </StackPanel>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Engine + Cycles Device -->
                     <Grid ColumnDefinitions="*,8,*">
                       <StackPanel Grid.Column="0">
-                        <TextBlock Classes="field-label" Text="Format (-F)" />
-                        <ComboBox ItemsSource="{Binding OutputFormatOptions}"
-                                  SelectedItem="{Binding SelectedOutputFormatOption}"
-                                  HorizontalAlignment="Stretch"
-                                  FontSize="12" />
-                      </StackPanel>
-                      <StackPanel Grid.Column="2">
                         <TextBlock Classes="field-label" Text="Engine (-E)" />
                         <ComboBox ItemsSource="{Binding RenderEngineOptions}"
                                   SelectedItem="{Binding SelectedRenderEngineOption}"
                                   HorizontalAlignment="Stretch"
                                   FontSize="12" />
                       </StackPanel>
-                    </Grid>
-
-                    <!-- Cycles Device + Scene -->
-                    <Grid ColumnDefinitions="*,8,*">
-                      <StackPanel Grid.Column="0">
+                      <StackPanel Grid.Column="2">
                         <TextBlock Classes="field-label" Text="Cycles Device" />
                         <ComboBox ItemsSource="{Binding CyclesDeviceOptions}"
                                   SelectedItem="{Binding SelectedCyclesDeviceOption}"
                                   HorizontalAlignment="Stretch"
                                   FontSize="12" />
                       </StackPanel>
-                      <StackPanel Grid.Column="2">
+                    </Grid>
+
+                    <!-- Scene + Extra CLI Flags -->
+                    <Grid ColumnDefinitions="*,8,*">
+                      <StackPanel Grid.Column="0">
                         <TextBlock Classes="field-label" Text="Scene (-S)" />
                         <TextBox Text="{Binding SelectedJob.SceneName}"
                                  Watermark="Active scene"
                                  FontSize="12" />
                       </StackPanel>
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Classes="field-label" Text="Extra CLI Flags" />
+                        <TextBox Text="{Binding SelectedJob.ExtraArgs}"
+                                 Watermark="e.g. -t 8"
+                                 FontSize="12" />
+                      </StackPanel>
                     </Grid>
-
-                    <!-- Extra CLI Flags -->
-                    <StackPanel>
-                      <TextBlock Classes="field-label" Text="Extra CLI Flags" />
-                      <TextBox Text="{Binding SelectedJob.ExtraArgs}"
-                               Watermark="e.g. -t 8"
-                               FontSize="12" />
-                    </StackPanel>
 
                     <!-- Command Preview -->
                     <StackPanel>

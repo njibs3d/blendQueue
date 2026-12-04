@@ -38,8 +38,19 @@ public sealed class RenderJob
     public int FrameStep { get; set; } = 1;
     public string FrameSpec { get; set; } = "1";
 
+    // Output override settings
+    public bool OverrideOutput { get; set; }
     public string OutputPath { get; set; } = string.Empty;
+    public string OutputFileNamePattern { get; set; } = "{name}_####";
+    public bool CreateSubfolderPerFile { get; set; } = true;
     public string OutputFormat { get; set; } = string.Empty;
+    public int? ResolutionX { get; set; }
+    public int? ResolutionY { get; set; }
+    public int? ResolutionPercent { get; set; }
+    public int? SamplesOverride { get; set; }
+    public bool SkipExistingFrames { get; set; }
+    public bool TransparentBackground { get; set; }
+
     public string RenderEngine { get; set; } = string.Empty;
     public string CyclesDevice { get; set; } = string.Empty;
     public string SceneName { get; set; } = string.Empty;
@@ -50,14 +61,38 @@ public sealed class RenderJob
     public RenderJobStatus Status { get; set; } = RenderJobStatus.Queued;
 
     [JsonIgnore]
-    public string FileName => string.IsNullOrWhiteSpace(FilePath)
-        ? string.Empty
-        : Path.GetFileName(FilePath);
+    public string FileName
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(FilePath)) return string.Empty;
+            var idx = FilePath.LastIndexOfAny(['\\', '/']);
+            return idx >= 0 ? FilePath[(idx + 1)..] : FilePath;
+        }
+    }
 
     [JsonIgnore]
-    public string DirectoryPath => string.IsNullOrWhiteSpace(FilePath)
-        ? string.Empty
-        : Path.GetDirectoryName(FilePath) ?? string.Empty;
+    public string FileStem
+    {
+        get
+        {
+            var name = FileName;
+            if (string.IsNullOrWhiteSpace(name)) return "render";
+            var dot = name.LastIndexOf('.');
+            return dot > 0 ? name[..dot] : name;
+        }
+    }
+
+    [JsonIgnore]
+    public string DirectoryPath
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(FilePath)) return string.Empty;
+            var idx = FilePath.LastIndexOfAny(['\\', '/']);
+            return idx > 0 ? FilePath[..idx] : string.Empty;
+        }
+    }
 
     public RenderJob Clone() => new()
     {
@@ -69,8 +104,17 @@ public sealed class RenderJob
         EndFrame = EndFrame,
         FrameStep = FrameStep,
         FrameSpec = FrameSpec,
+        OverrideOutput = OverrideOutput,
         OutputPath = OutputPath,
+        OutputFileNamePattern = OutputFileNamePattern,
+        CreateSubfolderPerFile = CreateSubfolderPerFile,
         OutputFormat = OutputFormat,
+        ResolutionX = ResolutionX,
+        ResolutionY = ResolutionY,
+        ResolutionPercent = ResolutionPercent,
+        SamplesOverride = SamplesOverride,
+        SkipExistingFrames = SkipExistingFrames,
+        TransparentBackground = TransparentBackground,
         RenderEngine = RenderEngine,
         CyclesDevice = CyclesDevice,
         SceneName = SceneName,

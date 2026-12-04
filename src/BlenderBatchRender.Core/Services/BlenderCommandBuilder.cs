@@ -14,13 +14,14 @@ public static class BlenderCommandBuilder
     [
         ("", "Use .blend setting"),
         ("PNG", "PNG"),
+        ("MP4_H264", "MP4 Video (H.264)"),
         ("JPEG", "JPEG"),
         ("OPEN_EXR", "OpenEXR"),
         ("OPEN_EXR_MULTILAYER", "OpenEXR MultiLayer"),
-        ("FFMPEG", "FFmpeg Video"),
+        ("FFMPEG", "FFmpeg (use .blend codec)"),
         ("TIFF", "TIFF"),
-        ("BMP", "BMP"),
         ("WEBP", "WebP"),
+        ("BMP", "BMP"),
         ("TARGA", "Targa")
     ];
 
@@ -47,6 +48,105 @@ public static class BlenderCommandBuilder
         ("HIP+CPU", "HIP + CPU")
     ];
 
+    public static readonly IReadOnlyList<(string Key, string Label, int? W, int? H)> ResolutionPresets =
+    [
+        ("blend", "Use .blend setting", null, null),
+        ("1080p", "1920 × 1080 (Full HD)", 1920, 1080),
+        ("4k", "3840 × 2160 (4K UHD)", 3840, 2160),
+        ("1440p", "2560 × 1440 (2K QHD)", 2560, 1440),
+        ("720p", "1280 × 720 (HD)", 1280, 720),
+        ("vertical", "1080 × 1920 (9:16 Vertical)", 1080, 1920),
+        ("square", "1080 × 1080 (1:1 Square)", 1080, 1080),
+        ("custom", "Custom", null, null)
+    ];
+
+    /// <summary>
+    /// Resolves the final Blender -o output path for a job, expanding {name} and optional per-file subfolder.
+    /// Returns null if no output path override is active.
+    /// </summary>
+    public static string? ResolveOutputPath(RenderJob job)
+    {
+        if (string.IsNullOrWhiteSpace(job.OutputPath))
+            return null;
+
+        var raw = job.OutputPath.Trim();
+
+        // If OverrideOutput is explicitly enabled, combine folder + optional subfolder + filename pattern
+        if (job.OverrideOutput)
+        {
+            var sep = raw.Contains('\\') || (raw.Length >= 2 && raw[1] == ':') ? '\\' : '/';
+            var stem = SanitizeFileStem(job.FileStem);
+            var trimmedBase = raw.TrimEnd('\\', '/');
+
+            // If user typed an explicit filename pattern inside OutputPath itself (e.g. contains '#' or '{name}'), expand directly
+            if (raw.Contains('#') || raw.Contains("{name}", StringComparison.OrdinalIgnoreCase))
+            {
+                return raw.Replace("{name}", stem, StringComparison.OrdinalIgnoreCase);
+            }
+
+            var pattern = (job.OutputFileNamePattern ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(pattern))
+            {
+                return job.CreateSubfolderPerFile
+                    ? $"{trimmedBase}{sep}{stem}{sep}"
+                    : raw;
+            }
+
+            var expandedPattern = pattern.Replace("{name}", stem, StringComparison.OrdinalIgnoreCase);
+            return job.CreateSubfolderPerFile
+                ? $"{trimmedBase}{sep}{stem}{sep}{expandedPattern}"
+                : $"{trimmedBase}{sep}{expandedPattern}";
+        }
+
+        // Legacy / direct OutputPath without OverrideOutput flag
+        return raw.Replace("{name}", SanitizeFileStem(job.FileStem), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Builds a single-line, quote-safe Blender --python-expr for output settings that have no native CLI flag
+    /// (resolution, resolution %, samples, MP4 H.264 container/codec, skip existing frames, transparent background).
+    /// Returns null when no Python overrides are needed.
+    /// </summary>
+    public static string? BuildPythonOverrideExpression(RenderJob job)
+    {
+        if (!job.OverrideOutput)
+            return null;
+
+        var statements = new List<string>();
+
+        if (job.ResolutionX is > 0)
+            statements.Add($"r.resolution_x={job.ResolutionX.Value}");
+        if (job.ResolutionY is > 0)
+            statements.Add($"r.resolution_y={job.ResolutionY.Value}");
+        if (job.ResolutionPercent is > 0)
+            statements.Add($"r.resolution_percentage={job.ResolutionPercent.Value}");
+
+        if (string.Equals(job.OutputFormat, "MP4_H264", StringComparison.OrdinalIgnoreCase))
+        {
+            statements.Add("r.ffmpeg.format='MPEG4'");
+            statements.Add("r.ffmpeg.codec='H264'");
+            statements.Add("r.ffmpeg.constant_rate_factor='HIGH'");
+        }
+
+        if (job.SamplesOverride is > 0)
+        {
+            var n = job.SamplesOverride.Value;
+            statements.Add($"(setattr(s.cycles,'samples',{n}) if hasattr(s,'cycles') else None)");
+            statements.Add($"(setattr(s.eevee,'taa_render_samples',{n}) if hasattr(s,'eevee') else None)");
+        }
+
+        if (job.SkipExistingFrames)
+            statements.Add("r.use_overwrite=False");
+
+        if (job.TransparentBackground)
+            statements.Add("r.film_transparent=True");
+
+        if (statements.Count == 0)
+            return null;
+
+        return "import bpy; s=bpy.context.scene; r=s.render; " + string.Join("; ", statements);
+    }
+
     /// <summary>
     /// Builds Blender CLI arguments in strict left-to-right evaluation order.
     /// </summary>
@@ -72,16 +172,31 @@ public static class BlenderCommandBuilder
             args.Add(job.RenderEngine.Trim());
         }
 
-        if (!string.IsNullOrWhiteSpace(job.OutputPath))
+        if (job.OverrideOutput)
         {
-            args.Add("-o");
-            args.Add(NormalizeOutputPath(job.OutputPath));
-        }
+            var effectiveOutputPath = ResolveOutputPath(job);
+            if (!string.IsNullOrWhiteSpace(effectiveOutputPath))
+            {
+                args.Add("-o");
+                args.Add(NormalizeOutputPath(effectiveOutputPath));
+            }
 
-        if (!string.IsNullOrWhiteSpace(job.OutputFormat))
-        {
-            args.Add("-F");
-            args.Add(job.OutputFormat.Trim());
+            if (!string.IsNullOrWhiteSpace(job.OutputFormat))
+            {
+                var fmt = job.OutputFormat.Trim();
+                var blenderFormat = string.Equals(fmt, "MP4_H264", StringComparison.OrdinalIgnoreCase)
+                    ? "FFMPEG"
+                    : fmt;
+                args.Add("-F");
+                args.Add(blenderFormat);
+            }
+
+            var pyExpr = BuildPythonOverrideExpression(job);
+            if (!string.IsNullOrWhiteSpace(pyExpr))
+            {
+                args.Add("--python-expr");
+                args.Add(pyExpr);
+            }
         }
 
         // Extra user arguments BEFORE render trigger (-a / -f) so flags take effect before rendering starts.
@@ -145,6 +260,13 @@ public static class BlenderCommandBuilder
         }
 
         return args;
+    }
+
+    private static string SanitizeFileStem(string stem)
+    {
+        if (string.IsNullOrWhiteSpace(stem))
+            return "render";
+        return stem.Trim();
     }
 
     /// <summary>
@@ -296,21 +418,22 @@ public static class BlenderCommandBuilder
     {
         foreach (var job in jobs)
         {
-            if (!string.IsNullOrWhiteSpace(job.OutputPath))
+            if (job.OverrideOutput && !string.IsNullOrWhiteSpace(job.OutputPath))
             {
-                var p = job.OutputPath.Trim();
-                if (p.StartsWith("//", StringComparison.Ordinal))
+                var raw = job.OutputPath.Trim();
+                if (raw.StartsWith("//", StringComparison.Ordinal))
                 {
                     if (!string.IsNullOrWhiteSpace(job.DirectoryPath))
                         return job.DirectoryPath;
                 }
-                else if (Directory.Exists(p))
+                else if (Directory.Exists(raw))
                 {
-                    return p;
+                    return raw;
                 }
                 else
                 {
-                    var dir = Path.GetDirectoryName(p);
+                    var resolved = ResolveOutputPath(job) ?? raw;
+                    var dir = Path.GetDirectoryName(resolved);
                     if (!string.IsNullOrWhiteSpace(dir))
                         return dir;
                 }

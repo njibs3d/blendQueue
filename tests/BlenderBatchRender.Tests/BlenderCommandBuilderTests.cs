@@ -28,7 +28,10 @@ public class BlenderCommandBuilderTests
             FilePath = @"C:\Scenes\hero.blend",
             SceneName = "MainScene",
             RenderEngine = "CYCLES",
+            OverrideOutput = true,
             OutputPath = @"D:\Renders\hero_",
+            OutputFileNamePattern = "",
+            CreateSubfolderPerFile = false,
             OutputFormat = "OPEN_EXR",
             Mode = RenderMode.FrameRange,
             StartFrame = 10,
@@ -58,6 +61,69 @@ public class BlenderCommandBuilderTests
                 "--custom-flag"
             ],
             args);
+    }
+
+    [Fact]
+    public void BuildArguments_OverrideOutputWithSubfolderMp4ResolutionSamples_EmitsOrderedArgsAndPythonExpr()
+    {
+        var job = new RenderJob
+        {
+            FilePath = @"C:\Projects\hero_shot.blend",
+            OverrideOutput = true,
+            OutputPath = @"D:\FinalRenders",
+            OutputFileNamePattern = "{name}_####",
+            CreateSubfolderPerFile = true,
+            OutputFormat = "MP4_H264",
+            ResolutionX = 1920,
+            ResolutionY = 1080,
+            ResolutionPercent = 50,
+            SamplesOverride = 64,
+            SkipExistingFrames = true,
+            TransparentBackground = true,
+            Mode = RenderMode.Animation
+        };
+
+        var args = BlenderCommandBuilder.BuildArguments(job);
+
+        Assert.Equal("-b", args[0]);
+        Assert.Equal(@"C:\Projects\hero_shot.blend", args[1]);
+        Assert.Equal("-o", args[2]);
+        Assert.Equal(@"D:\FinalRenders\hero_shot\hero_shot_####", args[3]);
+        Assert.Equal("-F", args[4]);
+        Assert.Equal("FFMPEG", args[5]);
+        Assert.Equal("--python-expr", args[6]);
+
+        var expr = args[7];
+        Assert.Contains("r.resolution_x=1920", expr);
+        Assert.Contains("r.resolution_y=1080", expr);
+        Assert.Contains("r.resolution_percentage=50", expr);
+        Assert.Contains("r.ffmpeg.format='MPEG4'", expr);
+        Assert.Contains("r.ffmpeg.codec='H264'", expr);
+        Assert.Contains("setattr(s.cycles,'samples',64)", expr);
+        Assert.Contains("r.use_overwrite=False", expr);
+        Assert.Contains("r.film_transparent=True", expr);
+        Assert.DoesNotContain("\"", expr); // Must stay single-quoted for safe Windows cmd.exe/.bat quoting
+        Assert.Equal("-a", args[8]);
+    }
+
+    [Fact]
+    public void BuildArguments_OverrideOutputDisabled_IgnoresConfiguredOutputFields()
+    {
+        var job = new RenderJob
+        {
+            FilePath = @"C:\Scenes\shot.blend",
+            OverrideOutput = false,
+            OutputPath = @"D:\Renders",
+            OutputFormat = "PNG",
+            ResolutionX = 1280,
+            ResolutionY = 720,
+            SamplesOverride = 32,
+            Mode = RenderMode.Animation
+        };
+
+        var args = BlenderCommandBuilder.BuildArguments(job);
+
+        Assert.Equal(["-b", @"C:\Scenes\shot.blend", "-a"], args);
     }
 
     [Fact]
@@ -103,7 +169,10 @@ public class BlenderCommandBuilderTests
         var job = new RenderJob
         {
             FilePath = @"C:\My Renders\scene 01.blend",
+            OverrideOutput = true,
             OutputPath = @"D:\Final Renders\",
+            OutputFileNamePattern = "",
+            CreateSubfolderPerFile = false,
             Mode = RenderMode.Animation
         };
 

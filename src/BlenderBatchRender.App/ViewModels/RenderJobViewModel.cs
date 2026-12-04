@@ -23,6 +23,10 @@ public sealed class RenderJobViewModel : ViewModelBase
     private string _startFrameText;
     private string _endFrameText;
     private string _frameStepText;
+    private string _resolutionXText;
+    private string _resolutionYText;
+    private string _resolutionPercentText;
+    private string _samplesOverrideText;
 
     public RenderJob Model { get; }
 
@@ -35,6 +39,10 @@ public sealed class RenderJobViewModel : ViewModelBase
         _startFrameText = model.StartFrame?.ToString() ?? string.Empty;
         _endFrameText = model.EndFrame?.ToString() ?? string.Empty;
         _frameStepText = Math.Max(1, model.FrameStep).ToString();
+        _resolutionXText = model.ResolutionX?.ToString() ?? string.Empty;
+        _resolutionYText = model.ResolutionY?.ToString() ?? string.Empty;
+        _resolutionPercentText = model.ResolutionPercent?.ToString() ?? string.Empty;
+        _samplesOverrideText = model.SamplesOverride?.ToString() ?? string.Empty;
     }
 
     public int QueueNumber
@@ -112,13 +120,9 @@ public sealed class RenderJobViewModel : ViewModelBase
                 return;
 
             if (string.IsNullOrWhiteSpace(cleaned))
-            {
                 Model.StartFrame = null;
-            }
             else if (int.TryParse(cleaned.Trim(), out var parsed))
-            {
                 Model.StartFrame = parsed;
-            }
 
             if (Mode != RenderMode.FrameRange && !string.IsNullOrWhiteSpace(cleaned))
                 Mode = RenderMode.FrameRange;
@@ -139,13 +143,9 @@ public sealed class RenderJobViewModel : ViewModelBase
                 return;
 
             if (string.IsNullOrWhiteSpace(cleaned))
-            {
                 Model.EndFrame = null;
-            }
             else if (int.TryParse(cleaned.Trim(), out var parsed))
-            {
                 Model.EndFrame = parsed;
-            }
 
             if (Mode != RenderMode.FrameRange && !string.IsNullOrWhiteSpace(cleaned))
                 Mode = RenderMode.FrameRange;
@@ -234,6 +234,23 @@ public sealed class RenderJobViewModel : ViewModelBase
         }
     }
 
+    // --- Render Output Override Properties ---
+
+    public bool OverrideOutput
+    {
+        get => Model.OverrideOutput;
+        set
+        {
+            if (Model.OverrideOutput == value) return;
+            Model.OverrideOutput = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ResolvedOutputPreview));
+            OnPropertyChanged(nameof(HasResolvedOutputPreview));
+            OnPropertyChanged(nameof(SettingsSummary));
+            _onChanged();
+        }
+    }
+
     public string OutputPath
     {
         get => Model.OutputPath;
@@ -242,11 +259,60 @@ public sealed class RenderJobViewModel : ViewModelBase
             var v = value ?? string.Empty;
             if (Model.OutputPath == v) return;
             Model.OutputPath = v;
+            if (!string.IsNullOrWhiteSpace(v) && !Model.OverrideOutput)
+            {
+                Model.OverrideOutput = true;
+                OnPropertyChanged(nameof(OverrideOutput));
+            }
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ResolvedOutputPreview));
+            OnPropertyChanged(nameof(HasResolvedOutputPreview));
             OnPropertyChanged(nameof(SettingsSummary));
             _onChanged();
         }
     }
+
+    public string OutputFileNamePattern
+    {
+        get => Model.OutputFileNamePattern;
+        set
+        {
+            var v = value ?? string.Empty;
+            if (Model.OutputFileNamePattern == v) return;
+            Model.OutputFileNamePattern = v;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ResolvedOutputPreview));
+            OnPropertyChanged(nameof(HasResolvedOutputPreview));
+            _onChanged();
+        }
+    }
+
+    public bool CreateSubfolderPerFile
+    {
+        get => Model.CreateSubfolderPerFile;
+        set
+        {
+            if (Model.CreateSubfolderPerFile == value) return;
+            Model.CreateSubfolderPerFile = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ResolvedOutputPreview));
+            OnPropertyChanged(nameof(HasResolvedOutputPreview));
+            _onChanged();
+        }
+    }
+
+    public string ResolvedOutputPreview
+    {
+        get
+        {
+            if (!Model.OverrideOutput)
+                return string.Empty;
+            var resolved = BlenderCommandBuilder.ResolveOutputPath(Model);
+            return string.IsNullOrWhiteSpace(resolved) ? string.Empty : $"→ {resolved}";
+        }
+    }
+
+    public bool HasResolvedOutputPreview => !string.IsNullOrWhiteSpace(ResolvedOutputPreview);
 
     public string OutputFormat
     {
@@ -260,6 +326,104 @@ public sealed class RenderJobViewModel : ViewModelBase
             OnPropertyChanged(nameof(SettingsSummary));
             _onChanged();
         }
+    }
+
+    public string ResolutionXText
+    {
+        get => _resolutionXText;
+        set
+        {
+            var cleaned = value ?? string.Empty;
+            if (!SetProperty(ref _resolutionXText, cleaned))
+                return;
+
+            Model.ResolutionX = int.TryParse(cleaned.Trim(), out var parsed) && parsed > 0 ? parsed : null;
+            OnPropertyChanged(nameof(SettingsSummary));
+            _onChanged();
+        }
+    }
+
+    public string ResolutionYText
+    {
+        get => _resolutionYText;
+        set
+        {
+            var cleaned = value ?? string.Empty;
+            if (!SetProperty(ref _resolutionYText, cleaned))
+                return;
+
+            Model.ResolutionY = int.TryParse(cleaned.Trim(), out var parsed) && parsed > 0 ? parsed : null;
+            OnPropertyChanged(nameof(SettingsSummary));
+            _onChanged();
+        }
+    }
+
+    public string ResolutionPercentText
+    {
+        get => _resolutionPercentText;
+        set
+        {
+            var cleaned = value ?? string.Empty;
+            if (!SetProperty(ref _resolutionPercentText, cleaned))
+                return;
+
+            Model.ResolutionPercent = int.TryParse(cleaned.Trim(), out var parsed) && parsed > 0 ? parsed : null;
+            OnPropertyChanged(nameof(SettingsSummary));
+            _onChanged();
+        }
+    }
+
+    public string SamplesOverrideText
+    {
+        get => _samplesOverrideText;
+        set
+        {
+            var cleaned = value ?? string.Empty;
+            if (!SetProperty(ref _samplesOverrideText, cleaned))
+                return;
+
+            Model.SamplesOverride = int.TryParse(cleaned.Trim(), out var parsed) && parsed > 0 ? parsed : null;
+            OnPropertyChanged(nameof(SettingsSummary));
+            _onChanged();
+        }
+    }
+
+    public bool SkipExistingFrames
+    {
+        get => Model.SkipExistingFrames;
+        set
+        {
+            if (Model.SkipExistingFrames == value) return;
+            Model.SkipExistingFrames = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SettingsSummary));
+            _onChanged();
+        }
+    }
+
+    public bool TransparentBackground
+    {
+        get => Model.TransparentBackground;
+        set
+        {
+            if (Model.TransparentBackground == value) return;
+            Model.TransparentBackground = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SettingsSummary));
+            _onChanged();
+        }
+    }
+
+    public void ApplyResolutionPreset(int? w, int? h)
+    {
+        Model.ResolutionX = w;
+        Model.ResolutionY = h;
+        _resolutionXText = w?.ToString() ?? string.Empty;
+        _resolutionYText = h?.ToString() ?? string.Empty;
+        OnPropertyChanged(nameof(ResolutionXText));
+        OnPropertyChanged(nameof(ResolutionYText));
+        OnPropertyChanged(nameof(SettingsSummary));
+        _onChanged();
     }
 
     public string RenderEngine
@@ -478,16 +642,34 @@ public sealed class RenderJobViewModel : ViewModelBase
                     break;
             }
 
+            if (Model.OverrideOutput)
+            {
+                if (Model.ResolutionX is > 0 && Model.ResolutionY is > 0)
+                {
+                    var pctSuffix = Model.ResolutionPercent is > 0 and not 100 ? $" @{Model.ResolutionPercent}%" : "";
+                    parts.Add($"{Model.ResolutionX}×{Model.ResolutionY}{pctSuffix}");
+                }
+                else if (Model.ResolutionPercent is > 0)
+                {
+                    parts.Add($"Scale {Model.ResolutionPercent}%");
+                }
+
+                if (!string.IsNullOrWhiteSpace(Model.OutputFormat))
+                    parts.Add(Model.OutputFormat == "MP4_H264" ? "MP4" : Model.OutputFormat);
+
+                if (Model.SamplesOverride is > 0)
+                    parts.Add($"{Model.SamplesOverride} spp");
+
+                if (!string.IsNullOrWhiteSpace(Model.OutputPath))
+                    parts.Add("Output override");
+            }
+
             if (!string.IsNullOrWhiteSpace(Model.RenderEngine))
                 parts.Add(Model.RenderEngine.Replace("BLENDER_", ""));
             if (!string.IsNullOrWhiteSpace(Model.CyclesDevice))
                 parts.Add(Model.CyclesDevice);
-            if (!string.IsNullOrWhiteSpace(Model.OutputFormat))
-                parts.Add(Model.OutputFormat);
             if (!string.IsNullOrWhiteSpace(Model.SceneName))
                 parts.Add($"Scene: {Model.SceneName}");
-            if (!string.IsNullOrWhiteSpace(Model.OutputPath))
-                parts.Add("Custom output");
 
             return string.Join("  ·  ", parts);
         }
@@ -515,14 +697,38 @@ public sealed class RenderJobViewModel : ViewModelBase
         Mode = source.Mode;
         FrameStep = source.FrameStep;
         FrameSpec = source.FrameSpec;
+
+        OverrideOutput = source.OverrideOutput;
         OutputPath = source.OutputPath;
+        OutputFileNamePattern = source.OutputFileNamePattern;
+        CreateSubfolderPerFile = source.CreateSubfolderPerFile;
         OutputFormat = source.OutputFormat;
+
+        Model.ResolutionX = source.ResolutionX;
+        Model.ResolutionY = source.ResolutionY;
+        Model.ResolutionPercent = source.ResolutionPercent;
+        Model.SamplesOverride = source.SamplesOverride;
+        _resolutionXText = source.ResolutionX?.ToString() ?? string.Empty;
+        _resolutionYText = source.ResolutionY?.ToString() ?? string.Empty;
+        _resolutionPercentText = source.ResolutionPercent?.ToString() ?? string.Empty;
+        _samplesOverrideText = source.SamplesOverride?.ToString() ?? string.Empty;
+        OnPropertyChanged(nameof(ResolutionXText));
+        OnPropertyChanged(nameof(ResolutionYText));
+        OnPropertyChanged(nameof(ResolutionPercentText));
+        OnPropertyChanged(nameof(SamplesOverrideText));
+
+        SkipExistingFrames = source.SkipExistingFrames;
+        TransparentBackground = source.TransparentBackground;
+
         RenderEngine = source.RenderEngine;
         CyclesDevice = source.CyclesDevice;
         SceneName = source.SceneName;
         ExtraArgs = source.ExtraArgs;
         BlenderExecutablePath = source.BlenderExecutablePath;
         OnPropertyChanged(nameof(FrameRangeHint));
+        OnPropertyChanged(nameof(ResolvedOutputPreview));
+        OnPropertyChanged(nameof(HasResolvedOutputPreview));
+        OnPropertyChanged(nameof(SettingsSummary));
     }
 
     public string FormatCommandPreview(string blenderPath) =>

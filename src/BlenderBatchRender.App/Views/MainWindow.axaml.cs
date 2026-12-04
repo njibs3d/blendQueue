@@ -231,10 +231,8 @@ public partial class MainWindow : Window
         var folder = folders.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(folder))
         {
-            // Ensure trailing directory separator so Blender treats it as a directory prefix
-            if (!folder.EndsWith(Path.DirectorySeparatorChar) && !folder.EndsWith('/'))
-                folder += Path.DirectorySeparatorChar;
-            ViewModel.SelectedJob.OutputPath = folder;
+            ViewModel.SelectedJob.OverrideOutput = true;
+            ViewModel.SelectedJob.OutputPath = folder.TrimEnd(Path.DirectorySeparatorChar, '/');
         }
     }
 

@@ -58,6 +58,15 @@ public static class SettingsStore
     public static QueueDocument LoadQueue(string filePath)
     {
         var json = File.ReadAllText(filePath);
-        return JsonSerializer.Deserialize(json, AppJsonContext.Default.QueueDocument) ?? new QueueDocument();
+        var doc = JsonSerializer.Deserialize(json, AppJsonContext.Default.QueueDocument) ?? new QueueDocument();
+        foreach (var job in doc.Jobs)
+        {
+            if (!job.OverrideOutput &&
+                (!string.IsNullOrWhiteSpace(job.OutputPath) || !string.IsNullOrWhiteSpace(job.OutputFormat)))
+            {
+                job.OverrideOutput = true;
+            }
+        }
+        return doc;
     }
 }
