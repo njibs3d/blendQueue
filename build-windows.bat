@@ -21,4 +21,12 @@ if errorlevel 1 (
 
 echo.
 echo Build succeeded: dist\win-x64\blendQueue.exe
+
+where python >nul 2>&1
+if %errorlevel%==0 (
+    echo Packaging Blender 4.5+ / 5.0+ add-on zip...
+    python blender-addon\package_addon.py
+) else (
+    echo Note: Install Python 3.11+ and run "python blender-addon\package_addon.py" to build the Blender add-on zip.
+)
 pause

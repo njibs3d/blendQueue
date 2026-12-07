@@ -26,8 +26,18 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Run unit tests
-        run: dotnet test --verbosity minimal
+        run: |
+          dotnet test --verbosity minimal
+          python -m unittest discover -s blender-addon/tests -v
+
+      - name: Package Blender 4.5+ / 5.0+ extension zip
+        run: python blender-addon/package_addon.py
 
       - name: Publish trimmed single-file Windows executable
         run: >
@@ -43,13 +53,14 @@ jobs:
           -p:DebugType=none
           -o dist/win-x64
 
-      - name: Attach blendQueue.exe to GitHub Release
+      - name: Attach release assets to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
+          $addonZip = (Get-ChildItem dist/blendqueue-blender-addon-*.zip | Select-Object -First 1).FullName
           if (gh release view "$env:TAG_NAME" 2>$null) {
-            gh release upload "$env:TAG_NAME" dist/win-x64/blendQueue.exe --clobber
+            gh release upload "$env:TAG_NAME" dist/win-x64/blendQueue.exe "$addonZip" --clobber
           } else {
-            gh release create "$env:TAG_NAME" dist/win-x64/blendQueue.exe --title "blendQueue $env:TAG_NAME" --generate-notes
+            gh release create "$env:TAG_NAME" dist/win-x64/blendQueue.exe "$addonZip" --title "blendQueue $env:TAG_NAME" --generate-notes
           }

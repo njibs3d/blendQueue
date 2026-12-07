@@ -32,6 +32,24 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
+    public void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+
+        if (!IsVisible)
+            Show();
+
+        Activate();
+
+        // Briefly toggle Topmost on Windows so the window reliably surfaces above Blender
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !Topmost)
+        {
+            Topmost = true;
+            Topmost = false;
+        }
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);

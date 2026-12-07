@@ -16,6 +16,8 @@ public static class SettingsStore
 
     public static string GetSettingsFilePath() => Path.Combine(GetSettingsDirectory(), "settings.json");
 
+    public static string GetBridgeFilePath() => Path.Combine(GetSettingsDirectory(), "bridge.json");
+
     public static AppSettings LoadSettings(string? pathOverride = null)
     {
         var filePath = pathOverride ?? GetSettingsFilePath();
@@ -68,5 +70,44 @@ public static class SettingsStore
             }
         }
         return doc;
+    }
+
+    public static BridgeInfo? LoadBridgeInfo(string? pathOverride = null)
+    {
+        var filePath = pathOverride ?? GetBridgeFilePath();
+        if (!File.Exists(filePath))
+            return null;
+
+        try
+        {
+            var json = File.ReadAllText(filePath);
+            return JsonSerializer.Deserialize(json, AppJsonContext.Default.BridgeInfo);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static void SaveBridgeInfo(BridgeInfo info, string? pathOverride = null)
+    {
+        var filePath = pathOverride ?? GetBridgeFilePath();
+        var dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrWhiteSpace(dir))
+            Directory.CreateDirectory(dir);
+
+        info.UpdatedAtUtc = DateTime.UtcNow;
+        var json = JsonSerializer.Serialize(info, AppJsonContext.Default.BridgeInfo);
+        var tempPath = $"{filePath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, filePath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            File.WriteAllText(filePath, json);
+        }
     }
 }

@@ -10,6 +10,24 @@ namespace BlenderBatchRender.Core.Services;
 [JsonSerializable(typeof(QueueDocument))]
 [JsonSerializable(typeof(RenderJob))]
 [JsonSerializable(typeof(List<RenderJob>))]
+[JsonSerializable(typeof(BridgeInfo))]
+[JsonSerializable(typeof(BridgeJobPayload))]
+[JsonSerializable(typeof(List<BridgeJobPayload>))]
+[JsonSerializable(typeof(BridgeRequest))]
+[JsonSerializable(typeof(BridgeResponse))]
 internal partial class AppJsonContext : JsonSerializerContext
+{
+}
+
+[JsonSourceGenerationOptions(
+    WriteIndented = false,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(BridgeInfo))]
+[JsonSerializable(typeof(BridgeJobPayload))]
+[JsonSerializable(typeof(List<BridgeJobPayload>))]
+[JsonSerializable(typeof(BridgeRequest))]
+[JsonSerializable(typeof(BridgeResponse))]
+internal partial class BridgeWireJsonContext : JsonSerializerContext
 {
 }

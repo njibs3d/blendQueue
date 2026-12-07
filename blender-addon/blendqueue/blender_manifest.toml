@@ -1,0 +1,21 @@
+schema_version = "1.0.0"
+
+id = "blendqueue"
+version = "1.0.0"
+name = "blendQueue"
+tagline = "Send active .blend files straight into blendQueue"
+maintainer = "blendQueue Contributors"
+type = "add-on"
+
+website = "https://github.com/njibs3d/blendQueue"
+tags = ["Render", "System"]
+
+blender_version_min = "4.5.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
+files = "Locate and launch blendQueue and read its local bridge config"
+network = "Send the active .blend file to a running blendQueue instance on localhost"

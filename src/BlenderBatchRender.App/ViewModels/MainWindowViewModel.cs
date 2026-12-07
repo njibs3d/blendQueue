@@ -440,6 +440,84 @@ public sealed class MainWindowViewModel : ViewModelBase
         return blendFiles.Count;
     }
 
+    /// <summary>
+    /// Enqueues structured jobs and/or raw paths received from the Blender add-on or CLI startup args.
+    /// </summary>
+    public int AddBridgeRequest(BridgeRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (IsRendering) return 0;
+
+        var addedCount = 0;
+        RenderJobViewModel? lastAdded = null;
+        string? sourceLabel = null;
+
+        foreach (var payload in request.Jobs)
+        {
+            var path = (payload.FilePath ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || !BlenderLocator.IsBlendFile(path))
+                continue;
+
+            var job = new RenderJob { FilePath = path };
+
+            if (!string.IsNullOrWhiteSpace(payload.BlenderExecutablePath))
+            {
+                var blenderPath = payload.BlenderExecutablePath.Trim();
+                if (File.Exists(blenderPath))
+                {
+                    if (!DiscoveredInstallations.Any(i => string.Equals(i.ExecutablePath, blenderPath, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        AddBlenderVersion(blenderPath, selectAsDefault: false);
+                    }
+                    job.BlenderExecutablePath = blenderPath;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(payload.SceneName))
+                job.SceneName = payload.SceneName.Trim();
+
+            if (payload.Mode.HasValue)
+                job.Mode = payload.Mode.Value;
+
+            if (payload.StartFrame.HasValue)
+                job.StartFrame = payload.StartFrame.Value;
+
+            if (payload.EndFrame.HasValue)
+                job.EndFrame = payload.EndFrame.Value;
+
+            if (payload.FrameStep is >= 1)
+                job.FrameStep = payload.FrameStep.Value;
+
+            if (!string.IsNullOrWhiteSpace(payload.FrameSpec))
+                job.FrameSpec = payload.FrameSpec.Trim();
+
+            if (!string.IsNullOrWhiteSpace(payload.SourceApp))
+                sourceLabel ??= payload.SourceApp.Trim();
+
+            var vm = CreateJobViewModel(job);
+            Jobs.Add(vm);
+            lastAdded = vm;
+            addedCount++;
+        }
+
+        if (addedCount > 0)
+        {
+            BannerMessage = string.Empty;
+            RenumberJobs();
+            SelectedJob = lastAdded;
+            NotifyQueueMetadataChanged();
+            var suffix = string.IsNullOrWhiteSpace(sourceLabel) ? string.Empty : $" from {sourceLabel}";
+            OverallStatusText = $"Added {addedCount} .blend file(s){suffix} — {EnabledJobCount} of {Jobs.Count} queued.";
+        }
+
+        if (request.RawPaths.Count > 0)
+        {
+            addedCount += AddPaths(request.RawPaths);
+        }
+
+        return addedCount;
+    }
+
     public void SaveQueueToFile(string filePath)
     {
         var doc = new QueueDocument
