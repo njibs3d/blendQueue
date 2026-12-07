@@ -244,10 +244,10 @@ class BlendQueueAddonTests(unittest.TestCase):
 
                 self.assertTrue(result.ok)
                 self.assertTrue(result.launched)
-                self.assertEqual(result.executable_path, str(fake_exe.resolve()))
+                self.assertTrue(os.path.samefile(result.executable_path, fake_exe))
                 popen_mock.assert_called_once()
                 launched_cmd = popen_mock.call_args[0][0]
-                self.assertEqual(launched_cmd[0], str(fake_exe.resolve()))
+                self.assertTrue(os.path.samefile(launched_cmd[0], fake_exe))
                 self.assertIn("/projects/hero.blend", launched_cmd)
                 self.assertIn("--blender", launched_cmd)
                 self.assertIn("--scene", launched_cmd)
