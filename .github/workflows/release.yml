@@ -1,0 +1,55 @@
+name: Build & Attach Release Binary
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to attach blendQueue.exe to (e.g. v1.1.0)'
+        required: true
+        default: 'v1.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Run unit tests
+        run: dotnet test --verbosity minimal
+
+      - name: Publish trimmed single-file Windows executable
+        run: >
+          dotnet publish src/BlenderBatchRender.App/BlenderBatchRender.App.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:PublishTrimmed=true
+          -p:TrimMode=full
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -o dist/win-x64
+
+      - name: Attach blendQueue.exe to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if (gh release view "$env:TAG_NAME" 2>$null) {
+            gh release upload "$env:TAG_NAME" dist/win-x64/blendQueue.exe --clobber
+          } else {
+            gh release create "$env:TAG_NAME" dist/win-x64/blendQueue.exe --title "blendQueue $env:TAG_NAME" --generate-notes
+          }
