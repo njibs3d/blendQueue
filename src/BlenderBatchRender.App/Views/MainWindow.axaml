@@ -14,8 +14,8 @@
         DragDrop.AllowDrop="True">
 
   <Grid>
-    <!-- Preserved layout: Header / Banner / Workspace (Queue+Inspector | Terminal) / Footer -->
-    <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <!-- Main layout frozen while rendering in Windows Terminal -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto" IsEnabled="{Binding CanEditQueue}">
 
       <!-- 1. TOP HEADER BAR -->
       <Border Grid.Row="0"
@@ -161,7 +161,6 @@
                   <Button Classes="ghost" Content="Duplicate" Command="{Binding DuplicateJobCommand}" />
                   <Button Classes="ghost" Content="Remove" Command="{Binding RemoveSelectedCommand}" />
                   <Rectangle Width="1" Height="14" Fill="#26262C" Margin="5,0" VerticalAlignment="Center" />
-                  <Button Classes="ghost" Content="Reset" Command="{Binding ResetStatusesCommand}" ToolTip.Tip="Reset all statuses to Queued" />
                   <Button Classes="ghost" Content="Clear" Command="{Binding ClearAllCommand}" ToolTip.Tip="Clear all files from queue" />
                 </StackPanel>
               </Grid>
@@ -642,7 +641,7 @@
                       HorizontalAlignment="Stretch"
                       VerticalAlignment="Stretch" />
 
-        <!-- BOTTOM HALF: Live Terminal & .bat Preview -->
+        <!-- BOTTOM HALF: Clean Windows .bat Script Preview -->
         <Border Grid.Row="2"
                 Background="{StaticResource SurfaceBgBrush}"
                 BorderBrush="{StaticResource BorderSubtleBrush}"
@@ -651,53 +650,24 @@
                 Padding="12,8,12,10">
           <Grid RowDefinitions="Auto,*">
 
-            <!-- Terminal Header Controls -->
+            <!-- Script Header Controls -->
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock Classes="section-title" Text="TERMINAL" VerticalAlignment="Center" Margin="2,0,4,0" />
-                <TabStrip SelectedIndex="{Binding SelectedBottomTabIndex}" Padding="0">
-                  <TabStripItem Content="Output" FontSize="12" FontWeight="Medium" MinHeight="26" Padding="8,3" />
-                  <TabStripItem Content="Batch Script (.bat)" FontSize="12" FontWeight="Medium" MinHeight="26" Padding="8,3" />
-                </TabStrip>
+                <TextBlock Classes="section-title" Text="BATCH SCRIPT (.BAT)" VerticalAlignment="Center" Margin="2,0,4,0" />
+                <TextBlock Text="Runs in Windows Terminal when you hit RENDER!!!"
+                           FontSize="11"
+                           Foreground="{StaticResource SubtleTextBrush}"
+                           VerticalAlignment="Center" />
               </StackPanel>
 
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <CheckBox Content="Auto-scroll"
-                          IsChecked="{Binding AutoScrollTerminal}"
-                          FontSize="11.5"
-                          Foreground="{StaticResource MutedTextBrush}"
-                          VerticalAlignment="Center"
-                          Margin="0,0,4,0" />
-                <Button Classes="ghost" Content="Copy" Padding="8,3" Click="OnCopyTerminalOrBatClick" />
-                <Button Classes="ghost" Content="Clear" Padding="8,3" Command="{Binding ClearTerminalCommand}" />
+                <Button Classes="ghost" Content="Copy .bat" Padding="8,3" Click="OnCopyBatClick" />
+                <Button Classes="ghost" Content="Export .bat" Padding="8,3" Click="OnExportBatClick" IsEnabled="{Binding HasJobs}" />
               </StackPanel>
             </Grid>
 
-            <!-- Tab 0: Live Terminal Output -->
+            <!-- Live .bat Preview -->
             <Border Grid.Row="1"
-                    IsVisible="{Binding IsLiveTerminalTab}"
-                    Background="{StaticResource TerminalBgBrush}"
-                    BorderBrush="#1F2026"
-                    BorderThickness="1"
-                    CornerRadius="6">
-              <TextBox x:Name="TerminalTextBox"
-                       Text="{Binding TerminalOutput}"
-                       IsReadOnly="True"
-                       AcceptsReturn="True"
-                       TextWrapping="NoWrap"
-                       Background="Transparent"
-                       BorderThickness="0"
-                       Foreground="#BFC3CC"
-                       FontFamily="Cascadia Mono, Consolas, Menlo, Monospace"
-                       FontSize="11.5"
-                       Padding="10,8"
-                       ScrollViewer.VerticalScrollBarVisibility="Auto"
-                       ScrollViewer.HorizontalScrollBarVisibility="Auto" />
-            </Border>
-
-            <!-- Tab 1: Generated .bat Script Preview -->
-            <Border Grid.Row="1"
-                    IsVisible="{Binding IsBatchScriptTab}"
                     Background="{StaticResource TerminalBgBrush}"
                     BorderBrush="#1F2026"
                     BorderThickness="1"
@@ -727,80 +697,81 @@
               Padding="18,12">
         <Grid ColumnDefinitions="Auto,18,*,18,Auto">
 
-          <!-- Execution Mode & Post-Render Settings -->
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <TextBlock Text="Mode" FontSize="11.5" Foreground="{StaticResource SubtleTextBrush}" VerticalAlignment="Center" />
-              <ComboBox ItemsSource="{Binding ExecutionModeLabels}"
-                        SelectedIndex="{Binding SelectedExecutionModeIndex}"
-                        Width="184"
-                        FontSize="12"
-                        IsEnabled="{Binding CanEditQueue}" />
-            </StackPanel>
-
-            <CheckBox Content="Keep CMD open"
+          <!-- Batch Options -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+            <CheckBox Content="Keep terminal open"
                       IsChecked="{Binding KeepExternalCmdOpen}"
-                      IsVisible="{Binding IsExternalCmdMode}"
                       FontSize="11.5"
-                      Foreground="{StaticResource MutedTextBrush}"
-                      IsEnabled="{Binding CanEditQueue}" />
+                      Foreground="{StaticResource MutedTextBrush}" />
 
             <CheckBox Content="Continue on error"
                       IsChecked="{Binding ContinueOnError}"
                       FontSize="11.5"
-                      Foreground="{StaticResource MutedTextBrush}"
-                      IsEnabled="{Binding CanEditQueue}" />
+                      Foreground="{StaticResource MutedTextBrush}" />
 
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="After" FontSize="11.5" Foreground="{StaticResource SubtleTextBrush}" VerticalAlignment="Center" />
               <ComboBox ItemsSource="{Binding PostRenderActionLabels}"
                         SelectedIndex="{Binding SelectedPostRenderActionIndex}"
-                        Width="142"
-                        FontSize="12"
-                        IsEnabled="{Binding CanEditQueue}" />
+                        Width="148"
+                        FontSize="12" />
             </StackPanel>
           </StackPanel>
 
-          <!-- Overall Queue Progress -->
-          <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="5">
-            <TextBlock Text="{Binding OverallStatusText}"
-                       FontSize="11.5"
-                       Foreground="{StaticResource MutedTextBrush}"
-                       TextTrimming="CharacterEllipsis" />
-            <ProgressBar Minimum="0"
-                         Maximum="100"
-                         Value="{Binding OverallProgressPercent}"
-                         Height="3"
-                         Foreground="{StaticResource AccentBrush}"
-                         Background="#24242A" />
-          </StackPanel>
+          <!-- Status -->
+          <TextBlock Grid.Column="2"
+                     Text="{Binding OverallStatusText}"
+                     FontSize="12"
+                     Foreground="{StaticResource MutedTextBrush}"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" />
 
-          <!-- Big Hero RENDER!!! & Stop Controls -->
-          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Classes="ghost"
-                    Content="Skip"
-                    Padding="10,10"
-                    IsVisible="{Binding IsRendering}"
-                    Command="{Binding SkipCurrentJobCommand}" />
-            <Button Classes="subtle"
-                    Content="{Binding PauseAfterCurrentLabel}"
-                    Padding="12,10"
-                    IsVisible="{Binding IsRendering}"
-                    Command="{Binding TogglePauseAfterCurrentCommand}" />
-            <Button Classes="danger"
-                    Content="Stop"
-                    Padding="16,10"
-                    IsVisible="{Binding IsRendering}"
-                    Command="{Binding StopQueueCommand}" />
-            <Button Classes="render-hero"
-                    Content="{Binding RenderButtonText}"
-                    Command="{Binding StartRenderCommand}"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center" />
-          </StackPanel>
+          <!-- Big Hero RENDER!!! CTA -->
+          <Button Grid.Column="4"
+                  Classes="render-hero"
+                  Content="{Binding RenderButtonText}"
+                  Command="{Binding StartRenderCommand}"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center" />
         </Grid>
       </Border>
     </Grid>
+
+    <!-- FROZEN OVERLAY WHILE RENDERING IN WINDOWS TERMINAL -->
+    <Border IsVisible="{Binding IsRendering}"
+            Background="#CC0E0E10">
+      <Border Background="#18181C"
+              BorderBrush="#2C2C34"
+              BorderThickness="1"
+              CornerRadius="10"
+              Padding="34,26"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              MinWidth="380">
+        <StackPanel Spacing="10" HorizontalAlignment="Center">
+          <TextBlock Text="Rendering in Windows Terminal..."
+                     FontSize="17"
+                     FontWeight="SemiBold"
+                     Foreground="#F2F2F5"
+                     HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding RenderOverlayDetail}"
+                     FontFamily="Cascadia Mono, Consolas, Menlo, Monospace"
+                     FontSize="12.5"
+                     Foreground="{StaticResource AccentBrush}"
+                     HorizontalAlignment="Center" />
+          <ProgressBar IsIndeterminate="True"
+                       Height="3"
+                       Width="260"
+                       Margin="0,4,0,2"
+                       Foreground="{StaticResource AccentBrush}"
+                       Background="#26262E" />
+          <TextBlock Text="blendQueue is locked until the terminal window closes."
+                     FontSize="11.5"
+                     Foreground="{StaticResource MutedTextBrush}"
+                     HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Border>
 
     <!-- FULL-WINDOW DRAG & DROP OVERLAY -->
     <Border IsVisible="{Binding IsDragOver}"

@@ -3,16 +3,12 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using BlenderBatchRender.App.ViewModels;
 
 namespace BlenderBatchRender.App.Views;
 
 public partial class MainWindow : Window
 {
-    private MainWindowViewModel? _subscribedVm;
-
     public MainWindow()
     {
         InitializeComponent();
@@ -25,27 +21,13 @@ public partial class MainWindow : Window
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
-    protected override void OnDataContextChanged(EventArgs e)
-    {
-        base.OnDataContextChanged(e);
-        if (_subscribedVm is not null)
-        {
-            _subscribedVm.TerminalLogAppended -= ScrollTerminalToEnd;
-            _subscribedVm = null;
-        }
-
-        if (ViewModel is not null)
-        {
-            _subscribedVm = ViewModel;
-            _subscribedVm.TerminalLogAppended += ScrollTerminalToEnd;
-        }
-    }
-
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        // Keep blendQueue frozen while the Windows Terminal render session is active
         if (ViewModel is { IsRendering: true })
         {
-            ViewModel.StopQueueCommand.Execute(null);
+            e.Cancel = true;
+            return;
         }
         base.OnClosing(e);
     }
@@ -53,7 +35,7 @@ public partial class MainWindow : Window
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (ViewModel is null) return;
+        if (ViewModel is null || ViewModel.IsRendering) return;
 
         // Avoid hijacking Delete while typing inside a TextBox
         if (FocusManager?.GetFocusedElement() is TextBox)
@@ -81,29 +63,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ScrollTerminalToEnd()
-    {
-        if (ViewModel is not { AutoScrollTerminal: true })
-            return;
+    private void OnDragEnter(object? sender, DragEventArgs e) => UpdateDragState(e);
 
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (TerminalTextBox is null) return;
-            TerminalTextBox.CaretIndex = TerminalTextBox.Text?.Length ?? 0;
-            var sv = TerminalTextBox.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-            sv?.ScrollToEnd();
-        }, DispatcherPriority.Background);
-    }
-
-    private void OnDragEnter(object? sender, DragEventArgs e)
-    {
-        UpdateDragState(e);
-    }
-
-    private void OnDragOver(object? sender, DragEventArgs e)
-    {
-        UpdateDragState(e);
-    }
+    private void OnDragOver(object? sender, DragEventArgs e) => UpdateDragState(e);
 
     private void OnDragLeave(object? sender, DragEventArgs e)
     {
@@ -113,6 +75,13 @@ public partial class MainWindow : Window
 
     private void UpdateDragState(DragEventArgs e)
     {
+        if (ViewModel is { IsRendering: true })
+        {
+            e.DragEffects = DragDropEffects.None;
+            ViewModel.IsDragOver = false;
+            return;
+        }
+
         var hasFiles = e.Data.Contains(DataFormats.Files);
         e.DragEffects = hasFiles ? DragDropEffects.Copy : DragDropEffects.None;
         if (ViewModel is not null)
@@ -121,7 +90,7 @@ public partial class MainWindow : Window
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
-        if (ViewModel is null) return;
+        if (ViewModel is null || ViewModel.IsRendering) return;
         ViewModel.IsDragOver = false;
 
         if (!e.Data.Contains(DataFormats.Files))
@@ -142,7 +111,7 @@ public partial class MainWindow : Window
 
     private async void OnAddFilesClick(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is null) return;
+        if (ViewModel is null || ViewModel.IsRendering) return;
 
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -167,7 +136,7 @@ public partial class MainWindow : Window
 
     private async void OnAddFolderClick(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is null) return;
+        if (ViewModel is null || ViewModel.IsRendering) return;
 
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -187,7 +156,7 @@ public partial class MainWindow : Window
 
     private async void OnBrowseBlenderClick(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is null) return;
+        if (ViewModel is null || ViewModel.IsRendering) return;
 
         var path = await PickBlenderExecutableAsync("Add Blender Executable");
         if (!string.IsNullOrWhiteSpace(path))
@@ -196,7 +165,7 @@ public partial class MainWindow : Window
 
     private async void OnBrowseJobBlenderClick(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel?.SelectedJob is null) return;
+        if (ViewModel?.SelectedJob is null || ViewModel.IsRendering) return;
 
         var path = await PickBlenderExecutableAsync($"Choose Blender Version for {ViewModel.SelectedJob.FileName}");
         if (!string.IsNullOrWhiteSpace(path))
@@ -220,7 +189,7 @@ public partial class MainWindow : Window
 
     private async void OnBrowseOutputFolderClick(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel?.SelectedJob is null) return;
+        if (ViewModel?.SelectedJob is null || ViewModel.IsRendering) return;
 
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -238,7 +207,7 @@ public partial class MainWindow : Window
 
     private async void OnSaveQueueClick(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is null) return;
+        if (ViewModel is null || ViewModel.IsRendering) return;
 
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
@@ -255,7 +224,7 @@ public partial class MainWindow : Window
 
     private async void OnLoadQueueClick(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is null) return;
+        if (ViewModel is null || ViewModel.IsRendering) return;
 
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -280,11 +249,11 @@ public partial class MainWindow : Window
 
     private async void OnExportBatClick(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel is null) return;
+        if (ViewModel is null || ViewModel.IsRendering) return;
 
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Export Windows Terminal Batch Script (.bat)",
+            Title = "Export Windows Batch Script (.bat)",
             SuggestedFileName = "blendqueue.bat",
             DefaultExtension = "bat",
             FileTypeChoices = [new FilePickerFileType("Windows Batch Script") { Patterns = ["*.bat"] }]
@@ -301,13 +270,10 @@ public partial class MainWindow : Window
         await Clipboard.SetTextAsync(ViewModel.SelectedCommandPreview);
     }
 
-    private async void OnCopyTerminalOrBatClick(object? sender, RoutedEventArgs e)
+    private async void OnCopyBatClick(object? sender, RoutedEventArgs e)
     {
         if (ViewModel is null || Clipboard is null) return;
-        var text = ViewModel.SelectedBottomTabIndex == 1
-            ? ViewModel.BatchScriptPreview
-            : ViewModel.TerminalOutput;
-        await Clipboard.SetTextAsync(text);
+        await Clipboard.SetTextAsync(ViewModel.BatchScriptPreview);
     }
 
     private void OnDismissBannerClick(object? sender, RoutedEventArgs e)

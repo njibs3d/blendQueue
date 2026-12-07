@@ -188,7 +188,7 @@ public class BlenderCommandBuilderTests
     }
 
     [Fact]
-    public void GenerateBatchScript_EscapesPercentSignsAndIncludesEnabledJobsOnly()
+    public void GenerateBatchScript_IsMinimalCleanEscapesPercentAndIncludesEnabledJobsOnly()
     {
         var jobs = new List<RenderJob>
         {
@@ -203,12 +203,14 @@ public class BlenderCommandBuilderTests
             new BatchScriptOptions(ContinueOnError: false, KeepWindowOpen: true, PostRenderAction: PostRenderAction.Beep));
 
         Assert.StartsWith("@echo off", bat);
-        Assert.Contains("chcp 65001 >nul", bat);
-        Assert.Contains("setlocal DisableDelayedExpansion", bat);
+        Assert.DoesNotContain("chcp", bat);
+        Assert.DoesNotContain("setlocal", bat);
+        Assert.DoesNotContain("SUCCEEDED", bat);
+        Assert.DoesNotContain("goto :summary", bat);
         Assert.Contains("100%%Ready", bat);
         Assert.DoesNotContain("disabled.blend", bat);
-        Assert.Contains("shot2.blend", bat);
-        Assert.Contains("goto :summary", bat);
+        Assert.Contains("\"C:\\Proj\\shot2.blend\" -f 5", bat);
+        Assert.Contains("if errorlevel 1 exit /b 1", bat);
         Assert.Contains("[console]::beep", bat);
         Assert.Contains("pause", bat);
     }
@@ -231,7 +233,7 @@ public class BlenderCommandBuilderTests
             @"C:\Program Files\Blender Foundation\Blender 4.5\blender.exe",
             jobs);
 
-        Assert.Contains("\"C:\\Program Files\\Blender Foundation\\Blender 4.5\\blender.exe\" -b C:\\Proj\\default_ver.blend -a", bat);
-        Assert.Contains("\"N:\\APP\\Blender 3.6\\blender.exe\" -b C:\\Proj\\legacy_36.blend -a", bat);
+        Assert.Contains("\"C:\\Program Files\\Blender Foundation\\Blender 4.5\\blender.exe\" -b \"C:\\Proj\\default_ver.blend\" -a", bat);
+        Assert.Contains("\"N:\\APP\\Blender 3.6\\blender.exe\" -b \"C:\\Proj\\legacy_36.blend\" -a", bat);
     }
 }

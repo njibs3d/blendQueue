@@ -283,7 +283,7 @@ public static class BlenderCommandBuilder
     }
 
     /// <summary>
-    /// Formats a copy-paste-ready command line for Windows Command Prompt (cmd.exe).
+    /// Formats a clean, copy-paste-ready Windows command line: "blender.exe" -b "file.blend" ...
     /// </summary>
     public static string FormatWindowsCommandLine(string defaultBlenderExecutablePath, RenderJob job)
     {
@@ -291,18 +291,21 @@ public static class BlenderCommandBuilder
         var args = BuildArguments(job);
 
         var sb = new StringBuilder();
-        sb.Append(QuoteWindowsArg(exe, alwaysQuote: exe.Contains(' ') || exe.Contains('\\') || exe.Contains('/')));
-        foreach (var arg in args)
+        sb.Append(QuoteWindowsArg(exe, alwaysQuote: true));
+        for (var i = 0; i < args.Count; i++)
         {
+            var arg = args[i];
+            // Always quote the .blend file path right after -b so commands stay clean and readable
+            var forceQuote = i > 0 && args[i - 1] == "-b";
             sb.Append(' ');
-            sb.Append(QuoteWindowsArg(arg, alwaysQuote: false));
+            sb.Append(QuoteWindowsArg(arg, alwaysQuote: forceQuote));
         }
 
         return sb.ToString();
     }
 
     /// <summary>
-    /// Generates a self-contained Windows .bat script that renders all enabled jobs sequentially in cmd.exe.
+    /// Generates a clean, minimal Windows .bat script containing only the exact Blender render commands.
     /// </summary>
     public static string GenerateBatchScript(
         string blenderExecutablePath,
@@ -315,68 +318,16 @@ public static class BlenderCommandBuilder
 
         var sb = new StringBuilder();
         sb.AppendLine("@echo off");
-        sb.AppendLine("chcp 65001 >nul");
-        sb.AppendLine("setlocal DisableDelayedExpansion");
-        sb.AppendLine("title blendQueue");
-        sb.AppendLine();
-        sb.AppendLine("echo ============================================================================");
-        sb.AppendLine("echo   blendQueue — Render Queue");
-        sb.AppendLine($"echo   Default Blender: {EscapeBatchEcho(defaultExe)}");
-        sb.AppendLine($"echo   Jobs:            {enabledJobs.Count}");
-        sb.AppendLine("echo   Started:         %DATE% %TIME%");
-        sb.AppendLine("echo ============================================================================");
-        sb.AppendLine("echo.");
-        sb.AppendLine();
-        sb.AppendLine("set \"SUCCEEDED=0\"");
-        sb.AppendLine("set \"FAILED=0\"");
-        sb.AppendLine();
 
-        if (enabledJobs.Count == 0)
+        foreach (var job in enabledJobs)
         {
-            sb.AppendLine("echo No enabled .blend files in queue.");
-        }
-        else
-        {
-            for (var i = 0; i < enabledJobs.Count; i++)
+            var cmd = EscapeForBatchCommand(FormatWindowsCommandLine(defaultExe, job));
+            sb.AppendLine(cmd);
+            if (!options.ContinueOnError)
             {
-                var job = enabledJobs[i];
-                var index = i + 1;
-                var name = string.IsNullOrWhiteSpace(job.FileName) ? job.FilePath : job.FileName;
-                var jobExe = ResolveBlenderExecutable(defaultExe, job);
-                var cmd = EscapeForBatchCommand(FormatWindowsCommandLine(defaultExe, job));
-
-                sb.AppendLine($"title [{index}/{enabledJobs.Count}] Rendering {EscapeBatchTitle(name)}");
-                sb.AppendLine($"echo [{index}/{enabledJobs.Count}] Rendering: {EscapeBatchEcho(name)}");
-                sb.AppendLine($"echo File:    {EscapeBatchEcho(job.FilePath)}");
-                if (!string.IsNullOrWhiteSpace(job.BlenderExecutablePath))
-                {
-                    sb.AppendLine($"echo Blender: {EscapeBatchEcho(jobExe)}");
-                }
-                sb.AppendLine("echo ----------------------------------------------------------------------------");
-                sb.AppendLine(cmd);
-                sb.AppendLine("if errorlevel 1 (");
-                sb.AppendLine("    set /a FAILED+=1");
-                sb.AppendLine($"    echo [FAILED] Job {index}/{enabledJobs.Count}: {EscapeBatchEcho(name)}");
-                if (!options.ContinueOnError)
-                {
-                    sb.AppendLine("    echo Stopping queue because Continue on Error is disabled.");
-                    sb.AppendLine("    goto :summary");
-                }
-                sb.AppendLine(") else (");
-                sb.AppendLine("    set /a SUCCEEDED+=1");
-                sb.AppendLine($"    echo [DONE] Job {index}/{enabledJobs.Count}: {EscapeBatchEcho(name)}");
-                sb.AppendLine(")");
-                sb.AppendLine("echo.");
-                sb.AppendLine();
+                sb.AppendLine("if errorlevel 1 exit /b 1");
             }
         }
-
-        sb.AppendLine(":summary");
-        sb.AppendLine("title blendQueue — Finished");
-        sb.AppendLine("echo ============================================================================");
-        sb.AppendLine("echo   QUEUE FINISHED  ^|  Succeeded: %SUCCEEDED%  ^|  Failed: %FAILED%");
-        sb.AppendLine("echo   Ended: %DATE% %TIME%");
-        sb.AppendLine("echo ============================================================================");
 
         switch (options.PostRenderAction)
         {
@@ -393,21 +344,17 @@ public static class BlenderCommandBuilder
                 break;
 
             case PostRenderAction.Sleep:
-                sb.AppendLine("echo Putting PC to sleep in 10 seconds... Press Ctrl+C to cancel.");
-                sb.AppendLine("timeout /t 10");
                 sb.AppendLine("rundll32.exe powrprof.dll,SetSuspendState 0,1,0");
                 break;
 
             case PostRenderAction.Shutdown:
-                sb.AppendLine("echo Shutting down PC in 60 seconds... Run 'shutdown /a' to cancel.");
-                sb.AppendLine("shutdown /s /t 60 /c \"blendQueue render queue completed.\"");
+                sb.AppendLine("shutdown /s /t 60 /c \"blendQueue render finished.\"");
                 break;
         }
 
         if (options.KeepWindowOpen &&
             options.PostRenderAction is not PostRenderAction.Sleep and not PostRenderAction.Shutdown)
         {
-            sb.AppendLine("echo.");
             sb.AppendLine("pause");
         }
 
@@ -580,24 +527,5 @@ public static class BlenderCommandBuilder
     {
         // In .bat files, literal '%' must be doubled to '%%' to avoid env-var expansion.
         return cmd.Replace("%", "%%");
-    }
-
-    private static string EscapeBatchEcho(string text)
-    {
-        // Escape cmd metacharacters for safe unquoted echo lines
-        return text
-            .Replace("^", "^^")
-            .Replace("%", "%%")
-            .Replace("&", "^&")
-            .Replace("|", "^|")
-            .Replace("<", "^<")
-            .Replace(">", "^>")
-            .Replace("(", "^(")
-            .Replace(")", "^)");
-    }
-
-    private static string EscapeBatchTitle(string text)
-    {
-        return EscapeBatchEcho(text);
     }
 }

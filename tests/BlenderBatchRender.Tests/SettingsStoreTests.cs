@@ -16,9 +16,7 @@ public class SettingsStoreTests
             {
                 BlenderExecutablePath = @"C:\Program Files\Blender Foundation\Blender 4.3\blender.exe",
                 CustomBlenderPaths = [@"N:\APP\Blender\blender.exe", @"D:\Tools\Blender 3.6\blender.exe"],
-                ExecutionMode = ExecutionMode.ExternalCmd,
                 ContinueOnError = false,
-                AutoScrollTerminal = true,
                 KeepExternalCmdOpen = false,
                 PostRenderAction = PostRenderAction.Beep
             };
@@ -29,9 +27,7 @@ public class SettingsStoreTests
             Assert.Equal(original.BlenderExecutablePath, loaded.BlenderExecutablePath);
             Assert.Equal(2, loaded.CustomBlenderPaths.Count);
             Assert.Equal(@"N:\APP\Blender\blender.exe", loaded.CustomBlenderPaths[0]);
-            Assert.Equal(ExecutionMode.ExternalCmd, loaded.ExecutionMode);
             Assert.False(loaded.ContinueOnError);
-            Assert.True(loaded.AutoScrollTerminal);
             Assert.False(loaded.KeepExternalCmdOpen);
             Assert.Equal(PostRenderAction.Beep, loaded.PostRenderAction);
         }
@@ -60,7 +56,12 @@ public class SettingsStoreTests
                         EndFrame = 150,
                         FrameStep = 2,
                         CyclesDevice = "OPTIX",
-                        BlenderExecutablePath = @"N:\APP\Blender\blender.exe"
+                        BlenderExecutablePath = @"N:\APP\Blender\blender.exe",
+                        OverrideOutput = true,
+                        OutputPath = @"D:\Out",
+                        OutputFormat = "MP4_H264",
+                        ResolutionX = 1920,
+                        ResolutionY = 1080
                     },
                     new RenderJob
                     {
@@ -82,6 +83,9 @@ public class SettingsStoreTests
             Assert.Equal(2, loaded.Jobs[0].FrameStep);
             Assert.Equal("OPTIX", loaded.Jobs[0].CyclesDevice);
             Assert.Equal(@"N:\APP\Blender\blender.exe", loaded.Jobs[0].BlenderExecutablePath);
+            Assert.True(loaded.Jobs[0].OverrideOutput);
+            Assert.Equal("MP4_H264", loaded.Jobs[0].OutputFormat);
+            Assert.Equal(1920, loaded.Jobs[0].ResolutionX);
             Assert.Equal(80, loaded.Jobs[1].StartFrame);
             Assert.Null(loaded.Jobs[1].EndFrame);
         }

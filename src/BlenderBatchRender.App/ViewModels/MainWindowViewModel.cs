@@ -11,9 +11,8 @@ namespace BlenderBatchRender.App.ViewModels;
 public sealed class MainWindowViewModel : ViewModelBase
 {
     private readonly RenderQueueRunner _runner = new();
-    private readonly StringBuilder _terminalBuffer = new();
     private readonly DispatcherTimer _elapsedTimer;
-    private readonly Stopwatch _queueStopwatch = new();
+    private readonly Stopwatch _renderStopwatch = new();
     private readonly List<string> _customBlenderPaths = [];
 
     private bool _isSyncingBlenderSelection;
@@ -23,21 +22,15 @@ public sealed class MainWindowViewModel : ViewModelBase
     private bool _isRendering;
     private bool _isDragOver;
     private bool _continueOnError = true;
-    private bool _autoScrollTerminal = true;
     private bool _keepExternalCmdOpen = true;
-    private bool _pauseAfterCurrent;
-    private ExecutionMode _executionMode = ExecutionMode.IntegratedTerminal;
     private PostRenderAction _postRenderAction = PostRenderAction.None;
-    private int _selectedBottomTabIndex;
 
-    private string _terminalOutput = string.Empty;
     private string _selectedCommandPreview = string.Empty;
     private string _batchScriptPreview = string.Empty;
-    private double _overallProgressPercent;
     private string _overallStatusText = "Drop .blend files or folders anywhere to start.";
+    private string _renderOverlayDetail = string.Empty;
     private string _bannerMessage = string.Empty;
-    private int _completedCount;
-    private int _totalEnabledRunCount;
+    private int _activeRunJobCount;
 
     public ObservableCollection<BlenderInstallation> DiscoveredInstallations { get; } = [];
     public ObservableCollection<OptionItem> JobBlenderOptions { get; } = [];
@@ -55,12 +48,6 @@ public sealed class MainWindowViewModel : ViewModelBase
     public IReadOnlyList<OptionItem> CyclesDeviceOptions { get; } =
         BlenderCommandBuilder.CyclesDevices.Select(x => new OptionItem(x.Value, x.Label)).ToList();
 
-    public IReadOnlyList<string> ExecutionModeLabels { get; } =
-    [
-        "Built-in Live Terminal",
-        "Open External Windows CMD"
-    ];
-
     public IReadOnlyList<string> PostRenderActionLabels { get; } =
     [
         "Do Nothing",
@@ -70,22 +57,14 @@ public sealed class MainWindowViewModel : ViewModelBase
         "Shutdown PC (60s)"
     ];
 
-    public event Action? TerminalLogAppended;
-
     public RelayCommand RescanBlenderCommand { get; }
     public RelayCommand RemoveSelectedBlenderCommand { get; }
     public RelayCommand MoveUpCommand { get; }
     public RelayCommand MoveDownCommand { get; }
     public RelayCommand DuplicateJobCommand { get; }
     public RelayCommand RemoveSelectedCommand { get; }
-    public RelayCommand ClearCompletedCommand { get; }
     public RelayCommand ClearAllCommand { get; }
-    public RelayCommand ResetStatusesCommand { get; }
     public RelayCommand ApplySelectedToAllCommand { get; }
-    public RelayCommand ClearTerminalCommand { get; }
-    public RelayCommand SkipCurrentJobCommand { get; }
-    public RelayCommand StopQueueCommand { get; }
-    public RelayCommand TogglePauseAfterCurrentCommand { get; }
     public AsyncRelayCommand StartRenderCommand { get; }
 
     public MainWindowViewModel()
@@ -96,23 +75,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         MoveDownCommand = new RelayCommand(MoveSelectedDown, () => !IsRendering && SelectedJob is not null && Jobs.IndexOf(SelectedJob) >= 0 && Jobs.IndexOf(SelectedJob) < Jobs.Count - 1);
         DuplicateJobCommand = new RelayCommand(DuplicateSelectedJob, () => !IsRendering && SelectedJob is not null);
         RemoveSelectedCommand = new RelayCommand(RemoveSelectedJob, () => !IsRendering && SelectedJob is not null);
-        ClearCompletedCommand = new RelayCommand(ClearCompletedJobs, () => !IsRendering && Jobs.Any(j => j.Status == RenderJobStatus.Completed));
         ClearAllCommand = new RelayCommand(ClearAllJobs, () => !IsRendering && Jobs.Count > 0);
-        ResetStatusesCommand = new RelayCommand(ResetAllStatuses, () => !IsRendering && Jobs.Count > 0);
         ApplySelectedToAllCommand = new RelayCommand(ApplySelectedSettingsToAll, () => !IsRendering && SelectedJob is not null && Jobs.Count > 1);
-        ClearTerminalCommand = new RelayCommand(ClearTerminal);
-        SkipCurrentJobCommand = new RelayCommand(() => _runner.CancelCurrentJob(), () => IsRendering);
-        StopQueueCommand = new RelayCommand(() => _runner.CancelAll(), () => IsRendering);
-        TogglePauseAfterCurrentCommand = new RelayCommand(TogglePauseAfterCurrent, () => IsRendering);
         StartRenderCommand = new AsyncRelayCommand(StartRenderAsync, CanStartRender);
 
-        _runner.LogReceived += OnRunnerLog;
-        _runner.JobStarted += OnRunnerJobStarted;
-        _runner.JobProgress += OnRunnerJobProgress;
-        _runner.JobFinished += OnRunnerJobFinished;
-
         _elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _elapsedTimer.Tick += (_, _) => UpdateRunningStatusHeader();
+        _elapsedTimer.Tick += (_, _) => UpdateRenderingStatus();
 
         LoadSavedSettings();
         ScanBlenderInstallations();
@@ -133,9 +101,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             OnPropertyChanged(nameof(BlenderStatusTooltip));
 
             if (!_isSyncingBlenderSelection)
-            {
                 SyncInstallationForPath(v);
-            }
 
             RebuildJobBlenderOptions();
             RefreshPreviews();
@@ -264,20 +230,16 @@ public sealed class MainWindowViewModel : ViewModelBase
             if (!string.IsNullOrEmpty(match.Key))
                 return ResolutionPresetOptions.FirstOrDefault(o => o.Value == match.Key) ?? ResolutionPresetOptions[^1];
 
-            return ResolutionPresetOptions[^1]; // Custom
+            return ResolutionPresetOptions[^1];
         }
         set
         {
             if (SelectedJob is null || value is null) return;
             var preset = BlenderCommandBuilder.ResolutionPresets.FirstOrDefault(p => p.Key == value.Value);
             if (preset.Key == "blend")
-            {
                 SelectedJob.ApplyResolutionPreset(null, null);
-            }
             else if (preset.W.HasValue && preset.H.HasValue)
-            {
                 SelectedJob.ApplyResolutionPreset(preset.W, preset.H);
-            }
             OnPropertyChanged();
         }
     }
@@ -334,45 +296,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         set => SetProperty(ref _isDragOver, value);
     }
 
-    public ExecutionMode ExecutionMode
-    {
-        get => _executionMode;
-        set
-        {
-            if (SetProperty(ref _executionMode, value))
-            {
-                OnPropertyChanged(nameof(SelectedExecutionModeIndex));
-                OnPropertyChanged(nameof(IsExternalCmdMode));
-                OnPropertyChanged(nameof(RenderButtonText));
-                RefreshPreviews();
-                SaveCurrentSettings();
-            }
-        }
-    }
-
-    public int SelectedExecutionModeIndex
-    {
-        get => (int)ExecutionMode;
-        set
-        {
-            if (value is 0 or 1)
-                ExecutionMode = (ExecutionMode)value;
-        }
-    }
-
-    public bool IsExternalCmdMode => ExecutionMode == ExecutionMode.ExternalCmd;
-
-    public string RenderButtonText
-    {
-        get
-        {
-            if (IsRendering) return "RENDERING...";
-            if (ExecutionMode == ExecutionMode.ExternalCmd) return "▶  RENDER!!! (CMD)";
-            var hasCompleted = Jobs.Any(j => j.IsEnabled && j.Status == RenderJobStatus.Completed);
-            var hasRemaining = Jobs.Any(j => j.IsEnabled && j.Status != RenderJobStatus.Completed);
-            return hasCompleted && hasRemaining ? "▶  RESUME RENDER!!!" : "▶  RENDER!!!";
-        }
-    }
+    public string RenderButtonText => IsRendering ? "RENDERING..." : "▶  RENDER!!!";
 
     public bool ContinueOnError
     {
@@ -384,16 +308,6 @@ public sealed class MainWindowViewModel : ViewModelBase
                 RefreshPreviews();
                 SaveCurrentSettings();
             }
-        }
-    }
-
-    public bool AutoScrollTerminal
-    {
-        get => _autoScrollTerminal;
-        set
-        {
-            if (SetProperty(ref _autoScrollTerminal, value))
-                SaveCurrentSettings();
         }
     }
 
@@ -434,40 +348,6 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
     }
 
-    public bool PauseAfterCurrent
-    {
-        get => _pauseAfterCurrent;
-        set
-        {
-            if (SetProperty(ref _pauseAfterCurrent, value))
-                OnPropertyChanged(nameof(PauseAfterCurrentLabel));
-        }
-    }
-
-    public string PauseAfterCurrentLabel => PauseAfterCurrent ? "Resume Queue" : "Pause After Current";
-
-    public int SelectedBottomTabIndex
-    {
-        get => _selectedBottomTabIndex;
-        set
-        {
-            if (SetProperty(ref _selectedBottomTabIndex, value))
-            {
-                OnPropertyChanged(nameof(IsLiveTerminalTab));
-                OnPropertyChanged(nameof(IsBatchScriptTab));
-            }
-        }
-    }
-
-    public bool IsLiveTerminalTab => SelectedBottomTabIndex == 0;
-    public bool IsBatchScriptTab => SelectedBottomTabIndex == 1;
-
-    public string TerminalOutput
-    {
-        get => _terminalOutput;
-        set => SetProperty(ref _terminalOutput, value);
-    }
-
     public string SelectedCommandPreview
     {
         get => _selectedCommandPreview;
@@ -480,16 +360,16 @@ public sealed class MainWindowViewModel : ViewModelBase
         set => SetProperty(ref _batchScriptPreview, value);
     }
 
-    public double OverallProgressPercent
-    {
-        get => _overallProgressPercent;
-        set => SetProperty(ref _overallProgressPercent, value);
-    }
-
     public string OverallStatusText
     {
         get => _overallStatusText;
         set => SetProperty(ref _overallStatusText, value);
+    }
+
+    public string RenderOverlayDetail
+    {
+        get => _renderOverlayDetail;
+        set => SetProperty(ref _renderOverlayDetail, value);
     }
 
     public string BannerMessage
@@ -504,10 +384,6 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     public bool HasBannerMessage => !string.IsNullOrWhiteSpace(BannerMessage);
 
-    /// <summary>
-    /// Adds a manually browsed Blender executable to the saved versions list, detects its actual version,
-    /// and optionally selects it as the active default version in the top bar.
-    /// </summary>
     public BlenderInstallation? AddBlenderVersion(string executablePath, bool selectAsDefault = true)
     {
         if (string.IsNullOrWhiteSpace(executablePath))
@@ -515,27 +391,16 @@ public sealed class MainWindowViewModel : ViewModelBase
 
         var normalized = executablePath.Trim();
         if (!_customBlenderPaths.Any(p => string.Equals(p, normalized, StringComparison.OrdinalIgnoreCase)))
-        {
             _customBlenderPaths.Add(normalized);
-        }
 
         RebuildInstallationsList(selectPath: selectAsDefault ? normalized : BlenderExecutablePath);
         SaveCurrentSettings();
+        RefreshPreviews();
 
-        var added = DiscoveredInstallations.FirstOrDefault(
+        return DiscoveredInstallations.FirstOrDefault(
             i => string.Equals(i.ExecutablePath, normalized, StringComparison.OrdinalIgnoreCase));
-
-        if (added is not null)
-        {
-            AppendLog($"[BLENDER] Added {added.VersionLabel}: {added.ExecutablePath}");
-        }
-
-        return added;
     }
 
-    /// <summary>
-    /// Adds a manually browsed Blender executable and assigns it specifically to the currently selected .blend file.
-    /// </summary>
     public void AssignBlenderVersionToSelectedJob(string executablePath)
     {
         if (SelectedJob is null || string.IsNullOrWhiteSpace(executablePath))
@@ -545,11 +410,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         var resolvedPath = added?.ExecutablePath ?? executablePath.Trim();
         SelectedJob.BlenderExecutablePath = resolvedPath;
         OnPropertyChanged(nameof(SelectedJobBlenderOption));
-        AppendLog($"[QUEUE] Assigned {added?.VersionLabel ?? resolvedPath} to '{SelectedJob.FileName}'.");
     }
 
     public int AddPaths(IEnumerable<string> rawPaths)
     {
+        if (IsRendering) return 0;
+
         var blendFiles = BlenderLocator.ExtractBlendFiles(rawPaths);
         if (blendFiles.Count == 0)
         {
@@ -571,7 +437,6 @@ public sealed class MainWindowViewModel : ViewModelBase
         RenumberJobs();
         SelectedJob ??= firstAdded;
         NotifyQueueMetadataChanged();
-        AppendLog($"[QUEUE] Added {blendFiles.Count} .blend file(s) to queue.");
         return blendFiles.Count;
     }
 
@@ -583,7 +448,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             Jobs = Jobs.Select(j => j.Model).ToList()
         };
         SettingsStore.SaveQueue(filePath, doc);
-        AppendLog($"[QUEUE] Saved queue ({Jobs.Count} job(s)) to {filePath}");
+        OverallStatusText = $"Saved queue ({Jobs.Count} file(s)) to {Path.GetFileName(filePath)}";
     }
 
     public void LoadQueueFromFile(string filePath)
@@ -609,7 +474,6 @@ public sealed class MainWindowViewModel : ViewModelBase
         RenumberJobs();
         SelectedJob = Jobs.FirstOrDefault();
         NotifyQueueMetadataChanged();
-        AppendLog($"[QUEUE] Loaded queue ({Jobs.Count} job(s)) from {filePath}");
     }
 
     public void ExportBatchScriptToFile(string filePath)
@@ -617,7 +481,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         var script = BuildCurrentBatchScript();
         var normalized = script.Replace("\r\n", "\n").Replace("\n", "\r\n");
         File.WriteAllText(filePath, normalized, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        AppendLog($"[CMD] Exported Windows batch script to {filePath}");
+        OverallStatusText = $"Exported .bat script to {Path.GetFileName(filePath)}";
     }
 
     public string BuildCurrentBatchScript()
@@ -642,24 +506,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             var first = DiscoveredInstallations.FirstOrDefault();
             if (first is not null)
-            {
                 SelectInstallationSilently(first);
-                AppendLog($"[BLENDER] Auto-detected {first.VersionLabel}: {first.ExecutablePath}");
-            }
-            else
-            {
-                AppendLog("[BLENDER] No Blender installation auto-detected. Click '+ Add' to locate blender.exe.");
-            }
-        }
-        else if (SelectedInstallation is not null)
-        {
-            AppendLog($"[BLENDER] Ready ({DiscoveredInstallations.Count} version(s) available) — Default: {SelectedInstallation.VersionLabel}");
         }
     }
 
     private void RebuildInstallationsList(string? selectPath)
     {
-        // Ensure currently active valid path is kept in custom list if it isn't auto-detected
         var customSnapshot = _customBlenderPaths.ToList();
         if (!string.IsNullOrWhiteSpace(selectPath) &&
             File.Exists(selectPath) &&
@@ -716,18 +568,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            _isSyncingBlenderSelection = true;
-            try
-            {
-                _selectedInstallation = null;
-                OnPropertyChanged(nameof(SelectedInstallation));
-                OnPropertyChanged(nameof(CanRemoveSelectedBlender));
-                RemoveSelectedBlenderCommand.RaiseCanExecuteChanged();
-            }
-            finally
-            {
-                _isSyncingBlenderSelection = false;
-            }
+            ClearSelectedInstallationSilently();
             return;
         }
 
@@ -753,7 +594,6 @@ public sealed class MainWindowViewModel : ViewModelBase
 
         if (File.Exists(path))
         {
-            // User typed/pasted a valid new blender.exe path — detect its version and select it immediately!
             if (!_customBlenderPaths.Any(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)))
                 _customBlenderPaths.Add(path);
 
@@ -761,19 +601,23 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
         else
         {
-            // Path doesn't exist yet — clear stale dropdown selection so it doesn't show the wrong version
-            _isSyncingBlenderSelection = true;
-            try
-            {
-                _selectedInstallation = null;
-                OnPropertyChanged(nameof(SelectedInstallation));
-                OnPropertyChanged(nameof(CanRemoveSelectedBlender));
-                RemoveSelectedBlenderCommand.RaiseCanExecuteChanged();
-            }
-            finally
-            {
-                _isSyncingBlenderSelection = false;
-            }
+            ClearSelectedInstallationSilently();
+        }
+    }
+
+    private void ClearSelectedInstallationSilently()
+    {
+        _isSyncingBlenderSelection = true;
+        try
+        {
+            _selectedInstallation = null;
+            OnPropertyChanged(nameof(SelectedInstallation));
+            OnPropertyChanged(nameof(CanRemoveSelectedBlender));
+            RemoveSelectedBlenderCommand.RaiseCanExecuteChanged();
+        }
+        finally
+        {
+            _isSyncingBlenderSelection = false;
         }
     }
 
@@ -809,14 +653,11 @@ public sealed class MainWindowViewModel : ViewModelBase
 
         _customBlenderPaths.RemoveAll(p => string.Equals(p, target.ExecutablePath, StringComparison.OrdinalIgnoreCase));
 
-        // Clear any jobs that pointed to the removed custom path
         foreach (var job in Jobs)
         {
             if (string.Equals(job.BlenderExecutablePath, target.ExecutablePath, StringComparison.OrdinalIgnoreCase))
                 job.BlenderExecutablePath = string.Empty;
         }
-
-        AppendLog($"[BLENDER] Removed custom version: {target.VersionLabel} ({target.ExecutablePath})");
 
         var nextPath = DiscoveredInstallations
             .FirstOrDefault(i => !string.Equals(i.ExecutablePath, target.ExecutablePath, StringComparison.OrdinalIgnoreCase))
@@ -846,9 +687,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         JobBlenderOptions.Add(new OptionItem(string.Empty, $"Default ({defaultLabel})"));
 
         foreach (var inst in DiscoveredInstallations)
-        {
             JobBlenderOptions.Add(new OptionItem(inst.ExecutablePath, inst.VersionLabel));
-        }
 
         OnPropertyChanged(nameof(SelectedJobBlenderOption));
     }
@@ -863,12 +702,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     private RenderJobViewModel CreateJobViewModel(RenderJob job) =>
         new(job, OnJobEdited, ResolveVersionLabelForPath);
 
-    private bool CanStartRender()
-    {
-        if (IsRendering) return false;
-        if (Jobs.Count == 0 || EnabledJobCount == 0) return false;
-        return true;
-    }
+    private bool CanStartRender() => !IsRendering && Jobs.Count > 0 && EnabledJobCount > 0;
 
     private async Task StartRenderAsync()
     {
@@ -881,7 +715,6 @@ public sealed class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        // Validate every enabled job has a valid resolved Blender executable (default or per-file override)
         foreach (var vm in enabledVms)
         {
             var resolvedExe = BlenderCommandBuilder.ResolveBlenderExecutable(BlenderExecutablePath, vm.Model);
@@ -890,177 +723,61 @@ public sealed class MainWindowViewModel : ViewModelBase
                 BannerMessage = string.IsNullOrWhiteSpace(vm.BlenderExecutablePath)
                     ? "Please select a valid default blender.exe first (top bar → + Add)."
                     : $"Blender executable for '{vm.FileName}' was not found: {vm.BlenderExecutablePath}";
-                AppendLog($"[ERROR] {BannerMessage}");
+                return;
+            }
+
+            if (!File.Exists(vm.FilePath))
+            {
+                BannerMessage = $"Blend file not found: {vm.FilePath}";
                 return;
             }
         }
 
-        if (ExecutionMode == ExecutionMode.ExternalCmd)
-        {
-            var options = new BatchScriptOptions(
-                ContinueOnError: ContinueOnError,
-                KeepWindowOpen: KeepExternalCmdOpen,
-                PostRenderAction: PostRenderAction);
+        var options = new BatchScriptOptions(
+            ContinueOnError: ContinueOnError,
+            KeepWindowOpen: KeepExternalCmdOpen,
+            PostRenderAction: PostRenderAction);
 
-            var batPath = _runner.LaunchInExternalCmd(
+        _activeRunJobCount = enabledVms.Count;
+        IsRendering = true;
+        _renderStopwatch.Restart();
+        _elapsedTimer.Start();
+        UpdateRenderingStatus();
+
+        try
+        {
+            var result = await _runner.RunInWindowsTerminalAsync(
                 BlenderExecutablePath,
                 Jobs.Select(j => j.Model).ToList(),
                 options);
 
-            OverallStatusText = $"Launched in Windows CMD ({enabledVms.Count} job(s)) · {Path.GetFileName(batPath)}";
-            SelectedBottomTabIndex = 0;
-            return;
-        }
-
-        // Integrated Live Terminal Mode
-        var jobsToRunVms = enabledVms.Where(j => j.Status != RenderJobStatus.Completed).ToList();
-        if (jobsToRunVms.Count == 0)
-        {
-            jobsToRunVms = enabledVms;
-        }
-
-        foreach (var vm in jobsToRunVms)
-            vm.ResetRuntimeState();
-
-        foreach (var vm in Jobs.Where(j => !j.IsEnabled))
-            vm.Status = RenderJobStatus.Skipped;
-
-        _completedCount = 0;
-        _totalEnabledRunCount = jobsToRunVms.Count;
-        OverallProgressPercent = 0;
-        PauseAfterCurrent = false;
-        IsRendering = true;
-        SelectedBottomTabIndex = 0;
-
-        _queueStopwatch.Restart();
-        _elapsedTimer.Start();
-        UpdateRunningStatusHeader();
-
-        try
-        {
-            var summary = await _runner.RunIntegratedAsync(
-                BlenderExecutablePath,
-                jobsToRunVms.Select(j => j.Model).ToList(),
-                ContinueOnError);
-
-            _queueStopwatch.Stop();
+            _renderStopwatch.Stop();
             _elapsedTimer.Stop();
 
-            OverallProgressPercent = summary.Cancelled > 0 ? OverallProgressPercent : 100;
-            OverallStatusText = $"Finished in {RenderQueueRunner.FormatDuration(summary.TotalElapsed)}  ·  Done: {summary.Succeeded}  ·  Failed: {summary.Failed}" +
-                                (summary.Cancelled > 0 ? $"  ·  Cancelled: {summary.Cancelled}" : "");
-
-            if (summary.Cancelled == 0 && PostRenderAction != PostRenderAction.None)
-            {
-                PostRenderActions.Execute(PostRenderAction, summary.LastOutputDirectory, msg => AppendLog(msg));
-            }
+            OverallStatusText = result.ExitCode == 0
+                ? $"Terminal closed — finished {_activeRunJobCount} file(s) in {RenderQueueRunner.FormatDuration(result.Elapsed)}"
+                : $"Terminal closed with code {result.ExitCode} after {RenderQueueRunner.FormatDuration(result.Elapsed)}";
+        }
+        catch (Exception ex)
+        {
+            _renderStopwatch.Stop();
+            _elapsedTimer.Stop();
+            BannerMessage = $"Failed to launch Windows Terminal: {ex.Message}";
+            OverallStatusText = "Failed to launch terminal.";
         }
         finally
         {
             _elapsedTimer.Stop();
             IsRendering = false;
-            PauseAfterCurrent = false;
-            OnPropertyChanged(nameof(RenderButtonText));
         }
     }
 
-    private void OnRunnerLog(string line, bool isError)
-    {
-        Dispatcher.UIThread.Post(() => AppendLog(line));
-    }
-
-    private void OnRunnerJobStarted(JobStartedEvent ev)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            var vm = FindJobVm(ev.Job.Id);
-            if (vm is not null)
-            {
-                vm.Status = RenderJobStatus.Rendering;
-                vm.StatusDetail = "Starting Blender...";
-                vm.IsProgressIndeterminate = true;
-                vm.ProgressPercent = 0;
-                SelectedJob = vm;
-            }
-            UpdateRunningStatusHeader();
-        });
-    }
-
-    private void OnRunnerJobProgress(JobProgressEvent ev)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            var vm = FindJobVm(ev.Job.Id);
-            if (vm is null) return;
-
-            if (!string.IsNullOrWhiteSpace(ev.Update.SummaryText))
-                vm.StatusDetail = ev.Update.SummaryText;
-
-            if (ev.Update.LastSavedFile is not null)
-                vm.LastSavedFile = ev.Update.LastSavedFile;
-
-            if (ev.EstimatedPercent.HasValue)
-            {
-                vm.IsProgressIndeterminate = false;
-                vm.ProgressPercent = ev.EstimatedPercent.Value;
-
-                if (_totalEnabledRunCount > 0)
-                {
-                    OverallProgressPercent = Math.Clamp(
-                        ((_completedCount + ev.EstimatedPercent.Value / 100.0) / _totalEnabledRunCount) * 100.0,
-                        0, 100);
-                }
-            }
-        });
-    }
-
-    private void OnRunnerJobFinished(JobFinishedEvent ev)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            var vm = FindJobVm(ev.Job.Id);
-            if (vm is not null)
-            {
-                vm.Status = ev.FinalStatus;
-                vm.IsProgressIndeterminate = false;
-                vm.ProgressPercent = ev.FinalStatus == RenderJobStatus.Completed ? 100 : vm.ProgressPercent;
-                vm.ElapsedText = RenderQueueRunner.FormatDuration(ev.Elapsed);
-                vm.LastSavedFile = ev.LastSavedFile ?? vm.LastSavedFile;
-
-                vm.StatusDetail = ev.FinalStatus switch
-                {
-                    RenderJobStatus.Completed => ev.LastSavedFile is not null
-                        ? $"Saved {Path.GetFileName(ev.LastSavedFile)}"
-                        : "Completed",
-                    RenderJobStatus.Failed => !string.IsNullOrWhiteSpace(ev.ErrorMessage)
-                        ? ev.ErrorMessage
-                        : $"Exited with code {ev.ExitCode}",
-                    RenderJobStatus.Cancelled => "Cancelled by user",
-                    _ => vm.StatusDetail
-                };
-            }
-
-            _completedCount++;
-            if (_totalEnabledRunCount > 0)
-            {
-                OverallProgressPercent = Math.Clamp((_completedCount / (double)_totalEnabledRunCount) * 100.0, 0, 100);
-            }
-            UpdateRunningStatusHeader();
-            ClearCompletedCommand.RaiseCanExecuteChanged();
-        });
-    }
-
-    private void UpdateRunningStatusHeader()
+    private void UpdateRenderingStatus()
     {
         if (!IsRendering) return;
-        var currentIndex = Math.Min(_completedCount + 1, Math.Max(1, _totalEnabledRunCount));
-        OverallStatusText = $"Rendering job {currentIndex} / {_totalEnabledRunCount}  ·  Elapsed {RenderQueueRunner.FormatDuration(_queueStopwatch.Elapsed)}";
-    }
-
-    private void TogglePauseAfterCurrent()
-    {
-        PauseAfterCurrent = !PauseAfterCurrent;
-        _runner.RequestPauseAfterCurrent(PauseAfterCurrent);
+        var elapsed = RenderQueueRunner.FormatDuration(_renderStopwatch.Elapsed);
+        RenderOverlayDetail = $"{_activeRunJobCount} file(s)  ·  Elapsed {elapsed}";
+        OverallStatusText = $"Rendering in Windows Terminal...  ·  {elapsed}";
     }
 
     private void MoveSelectedUp()
@@ -1109,24 +826,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         Jobs.RemoveAt(idx);
         RenumberJobs();
 
-        if (Jobs.Count > 0)
-            SelectedJob = Jobs[Math.Min(idx, Jobs.Count - 1)];
-        else
-            SelectedJob = null;
-
-        NotifyQueueMetadataChanged();
-    }
-
-    private void ClearCompletedJobs()
-    {
-        var completed = Jobs.Where(j => j.Status == RenderJobStatus.Completed).ToList();
-        foreach (var item in completed)
-            Jobs.Remove(item);
-
-        RenumberJobs();
-        if (SelectedJob is not null && !Jobs.Contains(SelectedJob))
-            SelectedJob = Jobs.FirstOrDefault();
-
+        SelectedJob = Jobs.Count > 0 ? Jobs[Math.Min(idx, Jobs.Count - 1)] : null;
         NotifyQueueMetadataChanged();
     }
 
@@ -1134,19 +834,8 @@ public sealed class MainWindowViewModel : ViewModelBase
     {
         Jobs.Clear();
         SelectedJob = null;
-        OverallProgressPercent = 0;
         OverallStatusText = "Drop .blend files or folders anywhere to start.";
         NotifyQueueMetadataChanged();
-    }
-
-    private void ResetAllStatuses()
-    {
-        foreach (var job in Jobs)
-            job.ResetRuntimeState();
-        OverallProgressPercent = 0;
-        OverallStatusText = $"Ready — {EnabledJobCount} job(s) queued.";
-        ClearCompletedCommand.RaiseCanExecuteChanged();
-        OnPropertyChanged(nameof(RenderButtonText));
     }
 
     private void ApplySelectedSettingsToAll()
@@ -1159,24 +848,7 @@ public sealed class MainWindowViewModel : ViewModelBase
                 vm.CopySettingsFrom(source);
         }
         RefreshPreviews();
-        AppendLog($"[QUEUE] Applied settings from '{SelectedJob.FileName}' to all {Jobs.Count} job(s).");
-    }
-
-    private void ClearTerminal()
-    {
-        _terminalBuffer.Clear();
-        TerminalOutput = string.Empty;
-    }
-
-    private void AppendLog(string line)
-    {
-        if (_terminalBuffer.Length > 250_000)
-        {
-            _terminalBuffer.Remove(0, 80_000);
-        }
-        _terminalBuffer.AppendLine(line);
-        TerminalOutput = _terminalBuffer.ToString();
-        TerminalLogAppended?.Invoke();
+        OverallStatusText = $"Applied settings from '{SelectedJob.FileName}' to all {Jobs.Count} file(s).";
     }
 
     private void OnJobEdited()
@@ -1186,7 +858,6 @@ public sealed class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(SelectedResolutionPresetOption));
         RefreshPreviews();
         StartRenderCommand.RaiseCanExecuteChanged();
-        OnPropertyChanged(nameof(RenderButtonText));
     }
 
     private void NotifyQueueMetadataChanged()
@@ -1195,7 +866,6 @@ public sealed class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasJobs));
         OnPropertyChanged(nameof(EnabledJobCount));
         OnPropertyChanged(nameof(QueueCountLabel));
-        OnPropertyChanged(nameof(RenderButtonText));
         RefreshPreviews();
         RaiseQueueCommandStates();
 
@@ -1203,7 +873,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             OverallStatusText = Jobs.Count == 0
                 ? "Drop .blend files or folders anywhere to start."
-                : $"Ready — {EnabledJobCount} of {Jobs.Count} job(s) queued.";
+                : $"Ready — {EnabledJobCount} of {Jobs.Count} file(s) queued.";
         }
     }
 
@@ -1211,7 +881,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     {
         SelectedCommandPreview = SelectedJob is not null
             ? SelectedJob.FormatCommandPreview(BlenderExecutablePath)
-            : "Select a .blend file in the queue to preview its Blender terminal command.";
+            : "Select a .blend file in the queue to preview its Blender command.";
 
         BatchScriptPreview = BuildCurrentBatchScript();
     }
@@ -1222,8 +892,6 @@ public sealed class MainWindowViewModel : ViewModelBase
             Jobs[i].QueueNumber = i + 1;
     }
 
-    private RenderJobViewModel? FindJobVm(Guid id) => Jobs.FirstOrDefault(j => j.Model.Id == id);
-
     private void RaiseQueueCommandStates()
     {
         RemoveSelectedBlenderCommand.RaiseCanExecuteChanged();
@@ -1231,13 +899,8 @@ public sealed class MainWindowViewModel : ViewModelBase
         MoveDownCommand.RaiseCanExecuteChanged();
         DuplicateJobCommand.RaiseCanExecuteChanged();
         RemoveSelectedCommand.RaiseCanExecuteChanged();
-        ClearCompletedCommand.RaiseCanExecuteChanged();
         ClearAllCommand.RaiseCanExecuteChanged();
-        ResetStatusesCommand.RaiseCanExecuteChanged();
         ApplySelectedToAllCommand.RaiseCanExecuteChanged();
-        SkipCurrentJobCommand.RaiseCanExecuteChanged();
-        StopQueueCommand.RaiseCanExecuteChanged();
-        TogglePauseAfterCurrentCommand.RaiseCanExecuteChanged();
         StartRenderCommand.RaiseCanExecuteChanged();
     }
 
@@ -1257,9 +920,7 @@ public sealed class MainWindowViewModel : ViewModelBase
                 }
             }
         }
-        _executionMode = s.ExecutionMode;
         _continueOnError = s.ContinueOnError;
-        _autoScrollTerminal = s.AutoScrollTerminal;
         _keepExternalCmdOpen = s.KeepExternalCmdOpen;
         _postRenderAction = s.PostRenderAction;
     }
@@ -1272,9 +933,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             {
                 BlenderExecutablePath = BlenderExecutablePath,
                 CustomBlenderPaths = _customBlenderPaths.ToList(),
-                ExecutionMode = ExecutionMode,
                 ContinueOnError = ContinueOnError,
-                AutoScrollTerminal = AutoScrollTerminal,
                 KeepExternalCmdOpen = KeepExternalCmdOpen,
                 PostRenderAction = PostRenderAction
             });
